@@ -9,6 +9,6 @@ void main() {
     expect(find.text('Your conversations.\nYour private memory.'), findsOneWidget);
     expect(find.text('New recording'), findsOneWidget);
     expect(find.text('Import audio'), findsOneWidget);
-    expect(find.text('On-device AI pipeline'), findsOneWidget);
+    expect(find.text('Cloud AI pipeline'), findsOneWidget);
   });
 }
