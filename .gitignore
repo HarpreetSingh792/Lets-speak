@@ -1,0 +1,44 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# Native build output
+android/.gradle/
+android/local.properties
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/ephemeral/
+ios/Flutter/Generated.xcconfig
+ios/ServiceDefinitions.json
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Secrets and signing material
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+*.provisionprofile
+
+# Private user data and model weights
+recordings/
+transcripts/
+*.wav
+*.m4a
+*.mp3
+*.gguf
+*.bin
+*.tflite
+*.onnx
