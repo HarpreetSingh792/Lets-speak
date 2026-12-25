@@ -337,7 +337,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
             Text(
-              'Your conversations.\\nYour private memory.',
+              'Your conversations.\nYour private memory.',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     height: 1.12,
