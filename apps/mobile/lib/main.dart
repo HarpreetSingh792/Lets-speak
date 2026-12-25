@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
@@ -216,7 +214,6 @@ class _AudioHomePageState extends State<AudioHomePage> {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.audio,
-        allowMultiple: true,
       );
       if (files.isEmpty) return;
 
@@ -351,7 +348,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Capture or import audio. Keep it on your device.',
+              'Capture or import audio. Original files are saved on your device first.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: Colors.white70,
                   ),
@@ -574,14 +571,14 @@ class _AudioHomePageState extends State<AudioHomePage> {
               children: [
                 Icon(Icons.auto_awesome, color: Color(0xFFB8ADFF), size: 19),
                 SizedBox(width: 8),
-                Text('On-device AI pipeline', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('Cloud AI pipeline', style: TextStyle(fontWeight: FontWeight.w700)),
               ],
             ),
             const SizedBox(height: 14),
             _pipelineStep('01', 'Audio capture and import', 'Available in this build', true),
-            _pipelineStep('02', 'Speech-to-text with Whisper', 'Next milestone', false),
-            _pipelineStep('03', 'Topics, decisions and action items', 'Planned', false),
-            _pipelineStep('04', 'Private searchable notes', 'Planned', false),
+            _pipelineStep('02', 'Whisper transcription (server-side)', 'Planned', false),
+            _pipelineStep('03', 'LLM summaries and action items', 'Planned', false),
+            _pipelineStep('04', 'Save transcript and notes locally', 'Planned', false),
           ],
         ),
       ),
@@ -615,14 +612,15 @@ class _AudioHomePageState extends State<AudioHomePage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Your audio stays on this device',
+            Text('Local recording, optional cloud AI',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             SizedBox(height: 10),
             Text(
-              'This milestone stores recordings and imported files in app-private '
-              'storage. Cloud AI is not used. Encryption and local transcription '
-              'are upcoming milestones. Do not record anyone without the consent '
-              'required by applicable law.',
+              'Recordings and imported files are saved in app-private storage first. '
+              'Cloud transcription and AI notes are not connected in this build. '
+              'When cloud processing is introduced, audio will leave this device '
+              'only after you enable or initiate processing with clear consent. '
+              'Do not record anyone without the consent required by applicable law.',
               style: TextStyle(height: 1.5, color: Colors.white70),
             ),
           ],
