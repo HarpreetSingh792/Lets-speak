@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
 
@@ -6,7 +7,7 @@ void main() {
     await tester.pumpWidget(const CallMindApp());
 
     expect(find.text('CallMind'), findsOneWidget);
-    expect(find.text('Your conversations.\nYour private memory.'), findsOneWidget);
+    expect(find.text('Your conversations.\\nYour private memory.'), findsOneWidget);
     expect(find.text('New recording'), findsOneWidget);
     expect(find.text('Import audio'), findsOneWidget);
 
