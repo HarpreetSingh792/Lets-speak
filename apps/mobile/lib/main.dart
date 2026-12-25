@@ -103,7 +103,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
 
   Future<Directory> _recordingsDirectory() async {
     final root = await getApplicationDocumentsDirectory();
-    final directory = Directory(root.path + Platform.pathSeparator + 'recordings');
+    final directory = Directory('${root.path}${Platform.pathSeparator}recordings');
     if (!await directory.exists()) {
       await directory.create(recursive: true);
     }
@@ -112,7 +112,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
 
   Future<File> _libraryIndex() async {
     final root = await getApplicationDocumentsDirectory();
-    return File(root.path + Platform.pathSeparator + 'callmind_library.json');
+    return File('${root.path}${Platform.pathSeparator}callmind_library.json');
   }
 
   Future<void> _loadLibrary() async {
@@ -149,10 +149,8 @@ class _AudioHomePageState extends State<AudioHomePage> {
         return;
       }
       final directory = await _recordingsDirectory();
-      final filename = 'recording_' +
-          DateTime.now().millisecondsSinceEpoch.toString() +
-          '.m4a';
-      final path = directory.path + Platform.pathSeparator + filename;
+      final filename = 'recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final path = '${directory.path}${Platform.pathSeparator}$filename';
       await _recorder.start(
         const RecordConfig(
           encoder: AudioEncoder.aacLc,
@@ -185,7 +183,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
         final now = DateTime.now();
         final entry = AudioEntry(
           id: now.microsecondsSinceEpoch.toString(),
-          title: 'Recording ' + _dateLabel(now),
+          title: 'Recording ${_dateLabel(now)}',
           path: path,
           createdAt: now,
           durationSeconds: _elapsed.inSeconds,
@@ -223,7 +221,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
         if (bytes.isEmpty) continue;
         final safeName = picked.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
         final id = DateTime.now().microsecondsSinceEpoch.toString();
-        final path = directory.path + Platform.pathSeparator + id + '_' + safeName;
+        final path = '${directory.path}${Platform.pathSeparator}${id}_$safeName';
         await File(path).writeAsBytes(bytes, flush: true);
         _entries.insert(
           0,
@@ -293,8 +291,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
     final suffix = local.hour >= 12 ? 'PM' : 'AM';
-    return local.day.toString() + '/' + local.month.toString() +
-        ' ' + hour.toString() + ':' + minute + ' ' + suffix;
+    return '${local.day}/${local.month} $hour:$minute $suffix';
   }
 
   String _durationLabel(int seconds) {
@@ -303,8 +300,8 @@ class _AudioHomePageState extends State<AudioHomePage> {
     final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
     final secs = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     return hours > 0
-        ? hours.toString() + ':' + minutes + ':' + secs
-        : minutes + ':' + secs;
+        ? '$hours:$minutes:$secs'
+        : '$minutes:$secs';
   }
 
   @override
@@ -378,7 +375,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
                       ),
                 ),
                 Text(
-                  _entries.length.toString() + ' FILE' + (_entries.length == 1 ? '' : 'S'),
+                  '${_entries.length} FILE${_entries.length == 1 ? '' : 'S'}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: Colors.white54,
                         letterSpacing: 1.2,
@@ -528,8 +525,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
         subtitle: Text(
-          entry.source + ' • ' + _dateLabel(entry.createdAt) +
-              ' • ' + _durationLabel(entry.durationSeconds),
+          '${entry.source} • ${_dateLabel(entry.createdAt)} • ${_durationLabel(entry.durationSeconds)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white54, fontSize: 10),
