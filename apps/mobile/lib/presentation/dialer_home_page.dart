@@ -284,6 +284,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight - 38),
           child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
                 width: double.infinity,
