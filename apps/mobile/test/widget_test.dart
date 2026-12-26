@@ -1,4 +1,5 @@
-import 'package:flutter/widgets.dart' show ListView;
+import 'package:flutter/widgets.dart' show EditableText, ListView;
+import 'package:flutter/services.dart' show TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
 
@@ -7,7 +8,8 @@ void main() {
     await tester.pumpWidget(const CallMindApp());
 
     expect(find.text('CallMind'), findsOneWidget);
-    expect(find.text('Keypad'), findsWidgets);
+    expect(find.text('Dial'), findsOneWidget);
+    expect(find.text('Keypad'), findsNothing);
     expect(find.text('Enter number'), findsOneWidget);
 
     await tester.tap(find.text('AI Notes'));
@@ -33,5 +35,23 @@ void main() {
     await tester.pump();
 
     expect(find.text('25'), findsOneWidget);
+  });
+
+  testWidgets('backspace deletes the character before the cursor', (tester) async {
+    await tester.pumpWidget(const CallMindApp());
+
+    await tester.tap(find.text('2').first);
+    await tester.tap(find.text('5').first);
+    await tester.tap(find.text('8').first);
+    await tester.pump();
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText).first);
+    editable.controller.selection = const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('Delete at cursor'));
+    await tester.pump();
+
+    expect(find.text('58'), findsOneWidget);
   });
 }

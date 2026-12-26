@@ -50,7 +50,20 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     try {
       await _telecom.invokeMethod<bool>('requestDefaultDialer');
       await _refreshDialerRole();
-      if (mounted) _showMessage(_isDefaultDialer ? 'CallMind is now the default dialer.' : 'CallMind was not selected as the default dialer.');
+      if (_isDefaultDialer) {
+        final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
+        final contactsGranted = permissions?['contacts'] ?? false;
+        final callLogGranted = permissions?['callLog'] ?? false;
+        if (mounted) {
+          _showMessage(
+            contactsGranted && callLogGranted
+                ? 'CallMind is default. Contacts and call history access granted.'
+                : 'CallMind is default. Enable Contacts and Call history permissions to sync your phone data.',
+          );
+        }
+      } else if (mounted) {
+        _showMessage('CallMind was not selected as the default dialer.');
+      }
     } on PlatformException catch (error) {
       if (mounted) _showMessage(error.message ?? 'Could not request the dialer role.');
     }
@@ -59,19 +72,40 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   String get _number => _numberController.text.trim();
 
   void _appendDigit(String digit) {
-    _numberController.text += digit;
-    _numberController.selection = TextSelection.collapsed(
-      offset: _numberController.text.length,
+    final characters = _numberController.text.split('');
+    final selection = _numberController.selection;
+    final start = selection.isValid ? selection.start : characters.length;
+    final end = selection.isValid ? selection.end : characters.length;
+    characters.replaceRange(start, end, [digit]);
+    _numberController.value = TextEditingValue(
+      text: characters.join(),
+      selection: TextSelection.collapsed(offset: start + digit.length),
     );
     setState(() {});
   }
 
   void _removeDigit() {
-    final value = _numberController.text;
-    if (value.isEmpty) return;
-    _numberController.text = value.substring(0, value.length - 1);
-    _numberController.selection = TextSelection.collapsed(
-      offset: _numberController.text.length,
+    final characters = _numberController.text.split('');
+    if (characters.isEmpty) return;
+
+    final selection = _numberController.selection;
+    var start = selection.isValid ? selection.start : characters.length;
+    var end = selection.isValid ? selection.end : characters.length;
+
+    if (start == end) {
+      if (start > 0) {
+        start -= 1;
+      } else if (start < characters.length) {
+        end = start + 1;
+      } else {
+        return;
+      }
+    }
+
+    characters.removeRange(start, end);
+    _numberController.value = TextEditingValue(
+      text: characters.join(),
+      selection: TextSelection.collapsed(offset: start),
     );
     setState(() {});
   }
@@ -166,7 +200,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dialpad_rounded),
-              label: 'Keypad',
+              label: 'Dial',
             ),
             NavigationDestination(
               icon: Icon(Icons.history_rounded),
@@ -190,21 +224,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
             child: Column(
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Keypad',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 14),
                 SizedBox(
-                  height: 54,
+                  height: 58,
                   child: Row(
                     children: [
                       Expanded(
@@ -213,8 +239,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                           keyboardType: TextInputType.phone,
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 27,
-                            letterSpacing: 1.2,
+                            fontSize: 28,
+                            letterSpacing: 1.3,
                             fontWeight: FontWeight.w500,
                           ),
                           decoration: const InputDecoration(
@@ -225,14 +251,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Delete last digit',
+                        tooltip: 'Delete at cursor',
                         onPressed: _number.isEmpty ? null : _removeDigit,
                         icon: const Icon(Icons.backspace_outlined),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 18),
+                const Divider(height: 22),
                 const SizedBox(height: 8),
                 ...List.generate(4, (row) {
                   return Padding(
@@ -246,16 +272,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                         if (row == 3 && column == 2) {
                           return _specialKey('#', onTap: () => _appendDigit('#'));
                         }
-                        if (row == 3) {
-                          return _numberKey('0', '');
-                        }
+                        if (row == 3) return _numberKey('0', '');
                         final digit = _digits[row * 3 + column];
                         return _numberKey(digit, _letters[digit] ?? '');
                       }),
                     ),
                   );
                 }),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: 68,
                   height: 68,
@@ -278,7 +302,9 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'CallMind is the default dialer.',
+                  _isDefaultDialer
+                      ? 'Default phone app'
+                      : 'Set CallMind as your phone app to place SIM calls.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.black54,
                       ),
