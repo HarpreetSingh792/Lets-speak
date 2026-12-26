@@ -68,7 +68,8 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
       _callLogEvents = const EventChannel('callmind/telecom_events')
           .receiveBroadcastStream()
           .listen((event) {
-        if (event is Map && event['event'] == 'callLogChanged') {
+        if ((widget.isRecentCalls && event is Map && event['event'] == 'callLogChanged') ||
+            (!widget.isRecentCalls && event is Map && event['event'] == 'contactsChanged')) {
           _refreshDebounce?.cancel();
           _refreshDebounce = Timer(const Duration(milliseconds: 450), () {
             if (mounted) _refresh();
