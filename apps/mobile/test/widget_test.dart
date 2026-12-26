@@ -7,7 +7,7 @@ void main() {
     await tester.pumpWidget(const CallMindApp());
 
     expect(find.text('CallMind'), findsOneWidget);
-    expect(find.text('Keypad'), findsWidgets);
+    expect(find.text('Dial'), findsOneWidget);\n    expect(find.text('Keypad'), findsNothing);
     expect(find.text('Enter number'), findsOneWidget);
 
     await tester.tap(find.text('AI Notes'));
