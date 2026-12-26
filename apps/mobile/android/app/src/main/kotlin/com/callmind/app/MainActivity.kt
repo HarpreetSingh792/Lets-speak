@@ -60,6 +60,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        events?.success(mapOf("event" to "contactsChanged"))
         // Also picks up a permission granted later from Android App info.
         registerCallLogObserver()
     }
