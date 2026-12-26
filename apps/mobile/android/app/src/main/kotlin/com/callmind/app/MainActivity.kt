@@ -115,6 +115,16 @@ class MainActivity : FlutterActivity() {
                         else { dataPermissionResult = result; requestPermissions(missing.toTypedArray(), 7314) }
                     }
                 }
+                "getContacts" -> {
+                    try { result.success(PhoneDataProvider(this).contacts()) }
+                    catch (e: SecurityException) { result.error("CONTACTS_PERMISSION", e.message, null) }
+                    catch (e: Exception) { result.error("CONTACTS_READ_FAILED", e.message, null) }
+                }
+                "getRecentCalls" -> {
+                    try { result.success(PhoneDataProvider(this).recentCalls()) }
+                    catch (e: SecurityException) { result.error("CALL_LOG_PERMISSION", e.message, null) }
+                    catch (e: Exception) { result.error("CALL_LOG_READ_FAILED", e.message, null) }
+                }
                 "placeCall" -> {
                     val number = call.argument<String>("number")
                     if (number.isNullOrBlank()) result.error("INVALID_NUMBER", "A number is required.", null)
