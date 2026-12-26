@@ -6,6 +6,7 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.CallLog
+import android.provider.ContactsContract
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -174,6 +175,29 @@ class MainActivity : FlutterActivity() {
                         if (missing.isEmpty()) result.success(mapOf("contacts" to true, "callLog" to true))
                         else { dataPermissionResult = result; requestPermissions(missing.toTypedArray(), 7314) }
                     }
+                }
+                "createContact" -> {
+                    val number = call.argument<String>("number").orEmpty()
+                    if (number.isBlank()) result.error("INVALID_NUMBER", "A phone number is required.", null)
+                    else try {
+                        val intent = Intent(Intent.ACTION_INSERT).apply {
+                            type = ContactsContract.Contacts.CONTENT_TYPE
+                            putExtra(ContactsContract.Intents.Insert.PHONE, number)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) { result.error("CONTACT_CREATE_FAILED", e.message, null) }
+                }
+                "editContact" -> {
+                    val contactId = call.argument<String>("contactId").orEmpty()
+                    if (contactId.isBlank()) result.error("INVALID_CONTACT", "A contact ID is required.", null)
+                    else try {
+                        val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, contactId)
+                        startActivity(Intent(Intent.ACTION_EDIT).apply {
+                            setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+                        })
+                        result.success(true)
+                    } catch (e: Exception) { result.error("CONTACT_EDIT_FAILED", e.message, null) }
                 }
                 "getContacts" -> {
                     try { result.success(PhoneDataProvider(this).contacts()) }
