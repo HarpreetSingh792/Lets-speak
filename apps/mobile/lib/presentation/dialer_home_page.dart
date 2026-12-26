@@ -59,19 +59,40 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   String get _number => _numberController.text.trim();
 
   void _appendDigit(String digit) {
-    _numberController.text += digit;
-    _numberController.selection = TextSelection.collapsed(
-      offset: _numberController.text.length,
+    final characters = _numberController.text.split('');
+    final selection = _numberController.selection;
+    final start = selection.isValid ? selection.start : characters.length;
+    final end = selection.isValid ? selection.end : characters.length;
+    characters.replaceRange(start, end, [digit]);
+    _numberController.value = TextEditingValue(
+      text: characters.join(),
+      selection: TextSelection.collapsed(offset: start + digit.length),
     );
     setState(() {});
   }
 
   void _removeDigit() {
-    final value = _numberController.text;
-    if (value.isEmpty) return;
-    _numberController.text = value.substring(0, value.length - 1);
-    _numberController.selection = TextSelection.collapsed(
-      offset: _numberController.text.length,
+    final characters = _numberController.text.split('');
+    if (characters.isEmpty) return;
+
+    final selection = _numberController.selection;
+    var start = selection.isValid ? selection.start : characters.length;
+    var end = selection.isValid ? selection.end : characters.length;
+
+    if (start == end) {
+      if (start > 0) {
+        start -= 1;
+      } else if (start < characters.length) {
+        end = start + 1;
+      } else {
+        return;
+      }
+    }
+
+    characters.removeRange(start, end);
+    _numberController.value = TextEditingValue(
+      text: characters.join(),
+      selection: TextSelection.collapsed(offset: start),
     );
     setState(() {});
   }
@@ -166,7 +187,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dialpad_rounded),
-              label: 'Keypad',
+              label: 'Dial',
             ),
             NavigationDestination(
               icon: Icon(Icons.history_rounded),
@@ -190,7 +211,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     return LayoutBuilder(
       builder: (context, constraints) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
             child: Column(
@@ -202,7 +223,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 8),
                 SizedBox(
                   height: 54,
                   child: Row(
@@ -211,7 +232,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                         child: TextField(
                           controller: _numberController,
                           keyboardType: TextInputType.phone,
-                          textAlign: TextAlign.center,
+                          textAlign: TextAlign.center,\n                          autofocus: false,
                           style: const TextStyle(
                             fontSize: 27,
                             letterSpacing: 1.2,
@@ -278,7 +299,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'CallMind is the default dialer.',
+                  _isDefaultDialer ? 'Default phone app' : 'Choose CallMind as your phone app to place SIM calls.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.black54,
                       ),
