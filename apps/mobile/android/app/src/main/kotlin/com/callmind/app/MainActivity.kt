@@ -16,7 +16,15 @@ class MainActivity : FlutterActivity() {
         var events: EventChannel.EventSink? = null
         var service: com.callmind.app.telecom.CallMindInCallService? = null
     }
-    private var roleResult: MethodChannel.Result? = null\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {\n        super.onActivityResult(requestCode, resultCode, data)\n        if (requestCode == 7313) {\n            roleResult?.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)\n            roleResult = null\n        }\n    }\n    override fun configureFlutterEngine(engine: FlutterEngine) {
+    private var roleResult: MethodChannel.Result? = null
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7313) {
+            roleResult?.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)
+            roleResult = null
+        }
+    }
+    override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         EventChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom_events").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(args: Any?, sink: EventChannel.EventSink?) { events = sink }
