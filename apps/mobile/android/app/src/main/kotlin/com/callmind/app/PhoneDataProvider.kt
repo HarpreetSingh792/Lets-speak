@@ -6,7 +6,7 @@ import android.provider.ContactsContract
 import android.content.pm.PackageManager
 
 /**
- * Read-only adapter over the user's device contacts and call history.
+ * Adapter over the user's device contacts and call history.
  * Runtime permissions are requested by MainActivity before these methods run.
  */
 class PhoneDataProvider(private val context: Context) {
@@ -42,6 +42,18 @@ class PhoneDataProvider(private val context: Context) {
             }
         }
         return rows
+    }
+
+    fun lookupContactName(number: String): String? {
+        if (number.isBlank() || context.checkSelfPermission(android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+        val uri = android.net.Uri.withAppendedPath(
+            ContactsContract.PhoneLookup.CONTENT_FILTER_URI, android.net.Uri.encode(number)
+        )
+        return context.contentResolver.query(
+            uri,
+            arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+            null, null, null
+        )?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
     }
 
     fun recentCalls(): List<Map<String, Any>> {
