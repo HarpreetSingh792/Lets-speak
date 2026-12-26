@@ -19,7 +19,7 @@ class CallControlActivity : Activity() {
     private var number = ""
     private var state = -1
     private val green = Color.rgb(66, 211, 146)
-    private val background = Color.rgb(10, 17, 16)
+    private val screenBackgroundColor = Color.rgb(10, 17, 16)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,7 +72,7 @@ class CallControlActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(24), dp(36), dp(24), dp(36))
-            setBackgroundColor(background)
+            setBackgroundColor(screenBackgroundColor)
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
