@@ -108,6 +108,8 @@ class CallMindInCallService : InCallService() {
 
     val isMutedNow: Boolean get() = muted
     val isSpeakerEnabledNow: Boolean get() = speakerEnabled
+    val isSpeakerRouteSupportedNow: Boolean
+        get() = ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_SPEAKER) != 0
 
     fun toggleMute() {
         if (active == null) return
