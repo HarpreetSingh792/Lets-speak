@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'phone_data_pages.dart';
 
 /// Familiar Android dialer surface. CallMind's AI workspace is intentionally
 /// kept behind a separate tab and retains its own glass visual identity.
@@ -12,8 +14,8 @@ class CallMindDialerPage extends StatefulWidget {
   State<CallMindDialerPage> createState() => _CallMindDialerPageState();
 }
 
-class _CallMindDialerPageState extends State<CallMindDialerPage> {
-  static const _green = Color(0xFF16834A);
+class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBindingObserver {
+  static const _green = Color(0xFF42D392);
   static const _digits = <String>[
     '1', '2', '3',
     '4', '5', '6',
@@ -30,11 +32,38 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   bool _isLaunchingCall = false;
   static const _telecom = MethodChannel('callmind/telecom');
   bool _isDefaultDialer = false;
+  StreamSubscription<dynamic>? _callEvents;
+  List<Map<String, dynamic>> _deviceContacts = [];
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshDialerRole();
+    _loadInitialDialNumber();
+    _loadDeviceContacts();
+    _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
+      if (event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
+      if (event is Map && event['event'] == 'dialIntent') {
+        final number = event['number']?.toString() ?? '';
+        if (number.isNotEmpty && mounted) _selectNumber(number);
+      }
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshDialerRole();
+      _loadDeviceContacts();
+    }
+  }
+
+  Future<void> _loadInitialDialNumber() async {
+    try {
+      final number = await _telecom.invokeMethod<String>('getInitialDialNumber');
+      if (number != null && number.isNotEmpty && mounted) _selectNumber(number);
+    } catch (_) {}
   }
 
   Future<void> _refreshDialerRole() async {
@@ -54,6 +83,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
         final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
         final contactsGranted = permissions?['contacts'] ?? false;
         final callLogGranted = permissions?['callLog'] ?? false;
+        await _loadDeviceContacts();
         if (mounted) {
           _showMessage(
             contactsGranted && callLogGranted
@@ -70,6 +100,50 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   }
 
   String get _number => _numberController.text.trim();
+
+  Future<void> _loadDeviceContacts() async {
+    try {
+      final rows = await _telecom.invokeListMethod<dynamic>('getContacts') ?? [];
+      if (!mounted) return;
+      setState(() => _deviceContacts = rows.whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row)).toList());
+    } catch (_) {
+      // Contact suggestions remain unavailable until the user grants permission.
+    }
+  }
+
+  Future<void> _createContact() async {
+    try {
+      await _telecom.invokeMethod<bool>('createContact', {'number': _number});
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Could not open contact creation.');
+    }
+  }
+
+  Future<void> _saveNumberAsContact() async {
+    if (_number.isEmpty) return;
+    try {
+      await _telecom.invokeMethod<bool>('createContact', {'number': _number});
+      _showMessage('Complete saving the contact in your Contacts app.');
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Could not open contact creation.');
+    }
+  }
+
+  void _clearNumber() {
+    _numberController.clear();
+    setState(() {});
+  }
+
+  List<Map<String, dynamic>> get _matchingContacts {
+    final query = _number.replaceAll(RegExp(r'\D'), '');
+    if (query.length < 2) return const [];
+    return _deviceContacts.where((contact) {
+      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
+      final name = (contact['name'] ?? '').toString().toLowerCase();
+      return number.contains(query) || name.contains(_number.toLowerCase());
+    }).take(4).toList();
+  }
 
   void _appendDigit(String digit) {
     final characters = _numberController.text.split('');
@@ -126,6 +200,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     }
   }
 
+  void _selectNumber(String number) {
+    setState(() {
+      _numberController.text = number;
+      _numberController.selection = TextSelection.collapsed(offset: number.length);
+      _selectedTab = 0;
+    });
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -134,6 +216,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _callEvents?.cancel();
     _numberController.dispose();
     super.dispose();
   }
@@ -144,13 +228,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
       data: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: _green,
-          brightness: Brightness.light,
-          surface: const Color(0xFFF8FAF8),
+          seedColor: const Color(0xFF42D392),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF111817),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAF8),
+        scaffoldBackgroundColor: const Color(0xFF0D1112),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF8FAF8),
+          backgroundColor: Color(0xFF0D1112),
+          foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
@@ -166,6 +251,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             ],
           ),
           actions: [
+            if (_selectedTab == 2) IconButton(tooltip: 'Create contact', onPressed: _createContact, icon: const Icon(Icons.person_add_alt_1)),
             if (!_isDefaultDialer) TextButton(onPressed: _requestDialerRole, child: const Text('Set default')),
             IconButton(
               tooltip: 'Open AI recordings and notes',
@@ -180,16 +266,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             index: _selectedTab,
             children: [
               _buildKeypad(),
-              _buildEmptyState(
-                icon: Icons.history_rounded,
-                title: 'Recent calls',
-                message: 'Your call history will appear here when Android Telecom is connected.',
-              ),
-              _buildEmptyState(
-                icon: Icons.people_outline_rounded,
-                title: 'Contacts',
-                message: 'Your contacts will appear here after contact access is integrated.',
-              ),
+              RecentCallsPage(onCall: _selectNumber),
+              ContactsPage(onCall: _selectNumber),
               widget.libraryBuilder(context),
             ],
           ),
@@ -222,127 +300,146 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   Widget _buildKeypad() {
     return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 58,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _numberController,
-                          keyboardType: TextInputType.phone,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            letterSpacing: 1.3,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'Enter number',
-                            border: InputBorder.none,
-                          ),
-                          onChanged: (_) => setState(() {}),
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 38),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF172321).withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0x5542D392)),
+                  boxShadow: const [BoxShadow(color: Color(0x1F42D392), blurRadius: 24, spreadRadius: 1)],
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 42),
+                    Expanded(
+                      child: TextField(
+                        controller: _numberController,
+                        keyboardType: TextInputType.phone,
+                        textAlign: TextAlign.center,
+                        textAlignVertical: TextAlignVertical.center,
+                        style: const TextStyle(fontSize: 29, letterSpacing: 1.5, fontWeight: FontWeight.w500, color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: 'Enter number',
+                          hintStyle: TextStyle(color: Colors.white38, fontSize: 22),
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    SizedBox(
+                      width: 42,
+                      child: GestureDetector(
+                        onTap: _number.isEmpty ? null : _removeDigit,
+                        onLongPress: _number.isEmpty ? null : _clearNumber,
+                        child: Tooltip(
+                          message: 'Tap to delete. Hold to clear all.',
+                          child: Icon(Icons.backspace_outlined,
+                              color: _number.isEmpty ? Colors.white24 : Colors.white70),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Delete at cursor',
-                        onPressed: _number.isEmpty ? null : _removeDigit,
-                        icon: const Icon(Icons.backspace_outlined),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const Divider(height: 22),
+              ),
+              if (_number.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                ...List.generate(4, (row) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: List.generate(3, (column) {
-                        if (row == 3 && column == 0) {
-                          return _specialKey('*', onTap: () => _appendDigit('*'));
-                        }
-                        if (row == 3 && column == 2) {
-                          return _specialKey('#', onTap: () => _appendDigit('#'));
-                        }
-                        if (row == 3) return _numberKey('0', '');
-                        final digit = _digits[row * 3 + column];
-                        return _numberKey(digit, _letters[digit] ?? '');
-                      }),
-                    ),
-                  );
-                }),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 68,
-                  height: 68,
-                  child: FilledButton(
-                    onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _green,
-                      foregroundColor: Colors.white,
-                      shape: const CircleBorder(),
-                      padding: EdgeInsets.zero,
-                    ),
-                    child: _isLaunchingCall
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.call_rounded, size: 29),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  _isDefaultDialer
-                      ? 'Default phone app'
-                      : 'Set CallMind as your phone app to place SIM calls. If Android blocks it, allow restricted settings in App info and retry.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.black54,
-                      ),
-                  textAlign: TextAlign.center,
-                ),
+                if (_matchingContacts.isNotEmpty)
+                  ..._matchingContacts.map((contact) => ListTile(
+                    dense: true,
+                    leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                    title: Text((contact['name'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
+                    subtitle: Text((contact['number'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
+                    onTap: () => _selectNumber((contact['number'] ?? '').toString()),
+                  )),
+                if (_matchingContacts.isEmpty)
+                  Align(alignment: Alignment.centerRight,
+                    child: TextButton.icon(onPressed: _saveNumberAsContact,
+                      icon: const Icon(Icons.person_add_alt_1), label: const Text('Create contact'))),
               ],
-            ),
+              const SizedBox(height: 22),
+              ...List.generate(4, (row) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(3, (column) {
+                    if (row == 3 && column == 0) return _specialKey('*', onTap: () => _appendDigit('*'));
+                    if (row == 3 && column == 2) return _specialKey('#', onTap: () => _appendDigit('#'));
+                    if (row == 3) return _numberKey('0', '+');
+                    final digit = _digits[row * 3 + column];
+                    return _numberKey(digit, _letters[digit] ?? '');
+                  }),
+                ),
+              )),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: 72,
+                height: 72,
+                child: FilledButton(
+                  onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _green,
+                    foregroundColor: const Color(0xFF06130D),
+                    shape: const CircleBorder(),
+                    padding: EdgeInsets.zero,
+                    elevation: 8,
+                    shadowColor: _green.withValues(alpha: 0.32),
+                  ),
+                  child: _isLaunchingCall
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.call_rounded, size: 30),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _isDefaultDialer ? 'CallMind phone' : 'Set CallMind as your default phone app to place SIM calls.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
   Widget _numberKey(String digit, String letters) {
     return SizedBox(
       width: 82,
-      height: 70,
+      height: 72,
       child: Material(
-        color: Colors.white,
+        color: Colors.transparent,
         shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => _appendDigit(digit),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
-              if (letters.isNotEmpty)
-                Text(
-                  letters,
-                  style: const TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 1.1,
-                    color: Colors.black54,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-            ],
+        child: Ink(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF263632), Color(0xFF141D1B)],
+            ),
+            border: Border.all(color: const Color(0x5542D392)),
+            boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 5))],
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => _appendDigit(digit),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
+                if (letters.isNotEmpty)
+                  Text(letters, style: const TextStyle(fontSize: 9, letterSpacing: 1.1, color: Colors.white54, fontWeight: FontWeight.w600)),
+              ],
+            ),
           ),
         ),
       ),
@@ -352,40 +449,24 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   Widget _specialKey(String digit, {required VoidCallback onTap}) {
     return SizedBox(
       width: 82,
-      height: 70,
+      height: 72,
       child: Material(
-        color: Colors.white,
+        color: Colors.transparent,
         shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Center(
-            child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
+        child: Ink(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF1B2926),
+            border: Border.all(color: const Color(0x5542D392)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Center(child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white))),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildEmptyState({
-    required IconData icon,
-    required String title,
-    required String message,
-  }) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 48, color: _green),
-            const SizedBox(height: 16),
-            Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
-          ],
-        ),
-      ),
-    );
-  }
 }
