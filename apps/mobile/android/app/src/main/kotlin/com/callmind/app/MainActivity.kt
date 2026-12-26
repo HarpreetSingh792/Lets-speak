@@ -2,6 +2,10 @@ package com.callmind.app
 
 import android.app.AlertDialog
 import android.app.role.RoleManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.CallLog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -21,11 +25,29 @@ class MainActivity : FlutterActivity() {
     private var roleResult: MethodChannel.Result? = null
     private var dataPermissionResult: MethodChannel.Result? = null
     private var initialDialNumber: String? = null
+    private var callLogObserver: ContentObserver? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         captureDialIntent(intent)
+        registerCallLogObserver()
         maybeRequestDefaultDialerOnFirstLaunch()
+    }
+
+    private fun registerCallLogObserver() {
+        if (callLogObserver != null) return
+        callLogObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                events?.success(mapOf("event" to "callLogChanged"))
+            }
+        }
+        contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, callLogObserver!!)
+    }
+
+    override fun onDestroy() {
+        callLogObserver?.let { contentResolver.unregisterContentObserver(it) }
+        callLogObserver = null
+        super.onDestroy()
     }
 
     private fun captureDialIntent(intent: Intent?) {
