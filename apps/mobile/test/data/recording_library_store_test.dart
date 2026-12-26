@@ -27,17 +27,19 @@ void main() {
       durationSeconds: 20,
       source: 'Import',
     );
-    final newer = older.copyWith(
+    final newer = RecordingEntry(
+      id: 'newer',
       title: 'Newer',
-      // Each recording has a stable, unique identifier.
-
+      localPath: '/audio/newer.m4a',
       createdAt: DateTime.utc(2026, 12, 26),
+      durationSeconds: 30,
+      source: 'Import',
     );
 
     await store.save([older, newer]);
     final loaded = await store.load();
 
-    expect(loaded.map((entry) => entry.id), ['older', 'older']);
+    expect(loaded.map((entry) => entry.id), ['newer', 'older']);
     expect(loaded.first.title, 'Newer');
     expect(loaded.last.title, 'Older');
   });
