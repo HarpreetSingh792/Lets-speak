@@ -64,7 +64,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
   void initState() {
     super.initState();
     _items = _load();
-    if (widget.isRecentCalls) {
+    {
       _callLogEvents = const EventChannel('callmind/telecom_events')
           .receiveBroadcastStream()
           .listen((event) {
