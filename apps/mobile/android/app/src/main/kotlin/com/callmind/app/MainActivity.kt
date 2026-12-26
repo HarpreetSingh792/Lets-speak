@@ -1,5 +1,6 @@
 package com.callmind.app
 
+import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
@@ -16,8 +17,59 @@ class MainActivity : FlutterActivity() {
         var events: EventChannel.EventSink? = null
         var service: com.callmind.app.telecom.CallMindInCallService? = null
     }
+
     private var roleResult: MethodChannel.Result? = null
     private var dataPermissionResult: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        maybeRequestDefaultDialerOnFirstLaunch()
+    }
+
+    private fun isDefaultDialer(): Boolean {
+        return (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName
+    }
+
+    private fun maybeRequestDefaultDialerOnFirstLaunch() {
+        if (Build.VERSION.SDK_INT < 29 || isDefaultDialer()) return
+
+        val preferences = getSharedPreferences("callmind_setup", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("default_dialer_prompt_shown", false)) return
+
+        // Persist before showing UI so dismissing the prompt never creates a launch loop.
+        preferences.edit().putBoolean("default_dialer_prompt_shown", true).apply()
+        window.decorView.post {
+            if (isFinishing || isDefaultDialer()) return@post
+            AlertDialog.Builder(this)
+                .setTitle("Make CallMind your phone app?")
+                .setMessage(
+                    "CallMind can handle your SIM dial pad and incoming/ongoing call screens " +
+                        "when you choose it as your default Phone app. You can change this " +
+                        "later in Android Settings."
+                )
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Continue") { _, _ -> launchDialerRoleRequest(null) }
+                .show()
+        }
+    }
+
+    private fun launchDialerRoleRequest(result: MethodChannel.Result?) {
+        if (Build.VERSION.SDK_INT < 29) {
+            result?.error("UNSUPPORTED", "Dialer role requires Android 10 or later.", null)
+            return
+        }
+
+        val roles = getSystemService(RoleManager::class.java)
+        if (!roles.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+            result?.error("UNAVAILABLE", "Dialer role unavailable.", null)
+        } else if (roles.isRoleHeld(RoleManager.ROLE_DIALER)) {
+            result?.success(true)
+        } else {
+            roleResult = result
+            startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 7313)
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == 7314) {
@@ -28,10 +80,11 @@ class MainActivity : FlutterActivity() {
             dataPermissionResult = null
         }
         if (requestCode == 7313) {
-            roleResult?.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)
+            roleResult?.success(isDefaultDialer())
             roleResult = null
         }
     }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 7314) {
@@ -42,6 +95,7 @@ class MainActivity : FlutterActivity() {
             dataPermissionResult = null
         }
     }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         EventChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom_events").setStreamHandler(object : EventChannel.StreamHandler {
@@ -50,16 +104,8 @@ class MainActivity : FlutterActivity() {
         })
         MethodChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom").setMethodCallHandler { call, result ->
             when (call.method) {
-                "isDefaultDialer" -> result.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)
-                "requestDefaultDialer" -> {
-                    if (Build.VERSION.SDK_INT < 29) result.error("UNSUPPORTED", "Dialer role requires Android 10 or later.", null)
-                    else {
-                        val roles = getSystemService(RoleManager::class.java)
-                        if (!roles.isRoleAvailable(RoleManager.ROLE_DIALER)) result.error("UNAVAILABLE", "Dialer role unavailable.", null)
-                        else if (roles.isRoleHeld(RoleManager.ROLE_DIALER)) result.success(true)
-                        else { roleResult = result; startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 7313) }
-                    }
-                }
+                "isDefaultDialer" -> result.success(isDefaultDialer())
+                "requestDefaultDialer" -> launchDialerRoleRequest(result)
                 "requestDataPermissions" -> {
                     if (Build.VERSION.SDK_INT < 23) result.success(mapOf("contacts" to true, "callLog" to true))
                     else {

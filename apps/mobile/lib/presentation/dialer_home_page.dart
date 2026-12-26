@@ -304,7 +304,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                 Text(
                   _isDefaultDialer
                       ? 'Default phone app'
-                      : 'Set CallMind as your phone app to place SIM calls.',
+                      : 'Set CallMind as your phone app to place SIM calls. If Android blocks it, allow restricted settings in App info and retry.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.black54,
                       ),
