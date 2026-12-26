@@ -33,7 +33,7 @@ class CallMindApp extends StatelessWidget {
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: Color(0x334C42)),
+            side: const BorderSide(color: Color(0xFF334C42)),
           ),
         ),
       ),
@@ -493,7 +493,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
       decoration: BoxDecoration(
         color: const Color(0xFF171925),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0x334C42)),
+        border: Border.all(color: const Color(0xFF334C42)),
       ),
       child: const Column(
         children: [
