@@ -2,12 +2,12 @@ package com.callmind.app.telecom
 
 import android.telecom.Call
 import android.telecom.InCallService
-import com.callmind.app.MainActivity
+import com.callmind.app.MainActivity\nimport android.content.Intent
 
 class CallMindInCallService : InCallService() {
     private var active: Call? = null
     private val callback = object : Call.Callback() {
-        override fun onStateChanged(call: Call, state: Int) = publish(call)
+        override fun onStateChanged(call: Call, state: Int) { publish(call); showCallUi(call) }
         override fun onDetailsChanged(call: Call, details: Call.Details) = publish(call)
     }
     override fun onCreate() { super.onCreate(); MainActivity.service = this }
@@ -15,7 +15,7 @@ class CallMindInCallService : InCallService() {
         super.onCallAdded(call)
         active = call
         call.registerCallback(callback)
-        publish(call)
+        publish(call)\n        showCallUi(call)
     }
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
@@ -23,7 +23,7 @@ class CallMindInCallService : InCallService() {
         publish(active)
         super.onCallRemoved(call)
     }
-    private fun publish(call: Call?) {
+    private fun showCallUi(call: Call?) {\n        if (call == null || call.state == Call.STATE_DISCONNECTED) return\n        val intent = Intent(this, CallControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)\n        startActivity(intent)\n    }\n    private fun publish(call: Call?) {
         val state = when (call?.state) {
             Call.STATE_RINGING -> "ringing"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> "dialing"
