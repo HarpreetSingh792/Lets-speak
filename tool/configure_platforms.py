@@ -11,31 +11,31 @@ if manifest.exists():
 
     # Keep this script safe to run repeatedly in every CI job.
     content = re.sub(
-        r'\\s*<uses-permission android:name="android\\.permission\\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG)"\\s*/>',
+        r'\s*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG)"\s*/>',
         "",
         content,
     )
     permissions = "".join(
-        f'    <uses-permission android:name="android.permission.{permission}" />\\n'
+        f'    <uses-permission android:name="android.permission.{permission}" />\n'
         for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG")
     )
     content = content.replace("<application", permissions + "    <application", 1)
 
     # Remove the Flutter activity and CallMind Telecom declarations before reinserting.
     content = re.sub(
-        r'\\s*<activity\\s+android:name="[^"]*MainActivity".*?</activity>',
+        r'\s*<activity\s+android:name="[^"]*MainActivity".*?</activity>',
         "",
         content,
         flags=re.S,
     )
     content = re.sub(
-        r'\\s*<activity\\s+android:name="[^"]*CallControlActivity".*?</activity>',
+        r'\s*<activity\s+android:name="[^"]*CallControlActivity".*?</activity>',
         "",
         content,
         flags=re.S,
     )
     content = re.sub(
-        r'\\s*<service\\s+android:name="[^"]*CallMindInCallService".*?</service>',
+        r'\s*<service\s+android:name="[^"]*CallMindInCallService".*?</service>',
         "",
         content,
         flags=re.S,
@@ -72,14 +72,14 @@ if manifest.exists():
     if application_open == -1:
         raise RuntimeError("Generated AndroidManifest.xml has no <application> element.")
     insertion_point = content.find(">", application_open) + 1
-    content = content[:insertion_point] + "\\n" + declarations + content[insertion_point:]
+    content = content[:insertion_point] + "\n" + declarations + content[insertion_point:]
     manifest.write_text(content, encoding="utf-8")
 
 gradle = root / "android/app/build.gradle.kts"
 if gradle.exists():
     content = gradle.read_text(encoding="utf-8")
-    content = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.callmind.app"', content)
-    content = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.callmind.app"', content)
+    content = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.callmind.app"', content)
+    content = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.callmind.app"', content)
     content = content.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
     gradle.write_text(content, encoding="utf-8")
 
@@ -89,8 +89,8 @@ if plist.exists():
     if "NSMicrophoneUsageDescription" not in content:
         content = content.replace(
             "</dict>",
-            "    <key>NSMicrophoneUsageDescription</key>\\n"
-            "    <string>CallMind uses the microphone only when you start an in-app recording.</string>\\n"
+            "    <key>NSMicrophoneUsageDescription</key>\n"
+            "    <string>CallMind uses the microphone only when you start an in-app recording.</string>\n"
             "</dict>",
             1,
         )
