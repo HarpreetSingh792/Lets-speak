@@ -228,10 +228,29 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
                             ),
                             title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
                             subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54)),
-                            trailing: IconButton(
-                              tooltip: 'Call $number',
-                              onPressed: number.isEmpty ? null : () => widget.onCall(number),
-                              icon: const Icon(Icons.call_rounded, color: _green),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (!widget.isRecentCalls)
+                                  IconButton(
+                                    tooltip: 'Edit contact',
+                                    onPressed: row['id'] == null ? null : () async {
+                                      try {
+                                        await _channel.invokeMethod<bool>('editContact', {'contactId': row['id'].toString()});
+                                      } on PlatformException catch (error) {
+                                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text(error.message ?? 'Could not edit contact.')),
+                                        );
+                                      }
+                                    },
+                                    icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+                                  ),
+                                IconButton(
+                                  tooltip: 'Call $number',
+                                  onPressed: number.isEmpty ? null : () => widget.onCall(number),
+                                  icon: const Icon(Icons.call_rounded, color: _green),
+                                ),
+                              ],
                             ),
                           ),
                         );
