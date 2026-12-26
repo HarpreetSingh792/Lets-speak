@@ -1,98 +1,175 @@
 # Architecture
 
-## Goals
-- Shared Android/iOS application with Flutter.
-- All audio and language-model inference happens on the user's device.
-- No application server, cloud ASR, cloud LLM, or telemetry containing conversation data.
-- Audio sources are explicit user-initiated recording where the OS allows it, and user-selected imports.
+## Product goals
 
-## System overview
+- Flutter provides the shared presentation layer.
+- Android is the first platform; iOS is a later platform adapter.
+- Native Android Kotlin code owns Android-specific call-event and microphone integrations.
+- Recordings are persisted locally before AI processing.
+- AI transcription and conversation understanding run on a FastAPI backend when the user is online and has authorized upload.
+- No multi-gigabyte AI model is bundled with the mobile app.
+- Call detection, audio acquisition, local storage, and AI processing are independent modules.
+
+## High-level system
 
 ```text
-User
+Flutter application
+  |
+  +-- Recording and import UI
+  +-- Auto / Manual processing preference
+  +-- Local recording library and playback
+  +-- Transcript and notes review
   |
   v
-Flutter presentation layer
-  |-- Recording/import workflow
-  |-- Transcript and notes review
-  |-- Search, export, retention controls
+Platform boundary (Flutter platform channels)
+  |
+  +-- Android Kotlin adapters (first)
+  |     +-- CallDetectionProvider
+  |     +-- CallAudioProvider
+  |     +-- MicrophoneRecorder
+  |
+  +-- iOS Swift adapters (later)
   |
   v
-Domain pipeline (platform-independent interfaces)
-  |-- AudioSource
-  |-- AudioNormalizer
-  |-- VoiceActivityDetector
-  |-- SpeechRecognizer
-  |-- SpeakerAttributor (optional; confidence-aware)
-  |-- ConversationSummarizer
+Local audio repository
+  +-- App-private audio files
+  +-- Recording metadata and processing state
+  +-- Pending upload queue
   |
   v
-On-device adapters
-  |-- Native audio APIs
-  |-- Whisper-compatible local ASR runtime
-  |-- Quantized local summarization model
-  |-- Encrypted local persistence
+Processing policy
+  +-- Auto: enqueue after recording stops
+  +-- Manual: enqueue only after user taps Generate AI Notes
+  +-- Both: require cloud-processing consent and network availability
+  |
+  v
+HTTPS upload
+  |
+  v
+FastAPI backend
+  +-- Upload validation and job lifecycle
+  +-- Server-side Whisper ASR
+  +-- LLM conversation analysis
+  +-- Retention and deletion controls
+  |
+  v
+Flutter app stores transcript and structured notes locally
 ```
 
-## Proposed pipeline
+## Core domain interfaces
 
-1. **Input** — capture only through an explicit, visible user action where supported; otherwise import a user-selected audio file.
-2. **Normalization** — convert to the sample rate/channel format required by the selected model. Keep the original only if the user enables it.
-3. **VAD and chunking** — identify speech regions and create bounded chunks while preserving offsets.
-4. **ASR** — evaluate whisper.cpp on representative Android and iOS devices. Store segment text, timestamps, language, and confidence metadata when available.
-5. **Speaker attribution** — optional diarization. Do not claim real-world identity from a voice; use neutral labels such as Speaker 1 and Speaker 2. Allow manual correction.
-6. **Conversation understanding** — a local quantized LLM produces schema-constrained fields: title, topic, summary, key points, decisions, open questions, and action items. Every generated item should link to transcript evidence where possible.
-7. **Review** — user edits and confirms generated notes. Never silently treat uncertain model output as fact.
-8. **Persistence** — app-private storage, encryption with keys protected by Android Keystore / Apple Keychain, deletion controls and optional audio retention.
+Keep the platform-neutral domain contracts in Dart and the platform-specific implementations behind adapters. Suggested concepts:
 
-## Cross-platform strategy
+- `CallDetectionProvider`: emits call lifecycle events when the OS or an app integration provides them.
+- `CallAudioProvider`: checks whether a given call type has a supported audio source and starts/stops that source.
+- `AudioCapability`: describes supported, unsupported, or partially supported capture with a reason.
+- `LocalAudioRepository`: persists original audio and metadata.
+- `ProcessingPolicy`: evaluates Auto/Manual mode, consent, connectivity, and queue state.
+- `TranscriptionRepository`: uploads authorized audio and retrieves processing results.
 
-Flutter provides the shared UI and domain layer. Native Android (Kotlin) and iOS (Swift) adapters will handle platform-specific audio APIs, background execution, secure key access, and model runtime integration. Use a narrow interface boundary so the ASR runtime can be replaced without rewriting the UI.
+Do not make a successful call-detection event imply that audio capture is available.
 
-## Platform reality: call audio
+## Call detection
 
-The app cannot assume it can capture both sides of arbitrary cellular or third-party VoIP calls. Mobile operating systems sandbox applications and impose call-audio restrictions. iOS does not provide a general public API for a third-party app to tap cellular or another app's VoIP audio. Android behavior varies by OS version, OEM, role, and call path. Therefore:
-- Do not implement covert or privileged capture workarounds.
-- Do not claim universal call recording.
-- Start with user-imported audio and an explicit in-app recorder for supported scenarios.
-- Any integration with a calling/VoIP service must use that service's documented recording/export APIs and obtain required consent.
+### Normal SIM calls
 
-## Model selection and quality
+Investigate Android Telecom APIs, including the call-screening role where applicable. The implementation must respect role eligibility, OS-version behaviour, user permissions, and Play policy. A call-screening API is not a general call-audio API.
 
-Do not train ASR from scratch. Benchmark existing pretrained models first. Evaluate:
-- Word error rate (WER) on consented test recordings.
-- Names, numbers, dates, and domain vocabulary.
-- Hindi/Punjabi/English and code-switching performance.
-- Real-time factor, peak RAM, battery, thermal behavior, and model size.
-- Summary factuality and evidence coverage.
+### WhatsApp and other VoIP calls
 
-Quantization is an inference optimization, not a guarantee of unchanged accuracy. Fine-tuning is a later experiment only if a measured gap exists and an appropriately licensed, consented dataset is available. Do not train on private user calls by default.
+Android does not expose a universal public API that reliably reports every third-party VoIP call. Investigate only documented OS signals and supported integration surfaces. Validate behaviour across Android versions and OEM devices. Do not rely on private WhatsApp APIs, hidden broadcasts, notification scraping, or Accessibility Service workarounds.
 
-## Phased delivery
+### Audio acquisition
+
+Detection and audio capture are separate. Ordinary microphone recording does not guarantee access to both sides of a SIM or VoIP call. Privileged call-audio sources are not available to ordinary third-party apps. AudioPlaybackCapture is not a general voice-call capture mechanism.
+
+The app may record an explicit in-app microphone session and import user-selected audio. A future call-specific provider may be added only when a documented, policy-compliant source is available.
+
+If a call is detected but no supported audio provider exists, report **Recording unsupported**. Do not offer speakerphone as a fallback. Do not create an empty or misleading recording.
+
+## Recording and storage lifecycle
+
+1. Recording starts only after a clear user action and required permission/consent.
+2. Recording stops on an explicit stop action or a supported session end event.
+3. Persist the original audio in app-private storage.
+4. Persist metadata, source type, duration, and processing state.
+5. Never delete the original automatically after AI processing.
+6. Allow users to delete audio and derived data explicitly.
+
+## Auto and Manual processing modes
+
+Both modes always save the original recording locally first.
+
+- **Auto:** after recording stops and the local file is safely committed, enqueue cloud processing automatically if cloud-processing consent is enabled. If offline, keep the job pending and retry when connectivity returns. Never silently upload recordings created before consent was granted.
+- **Manual:** leave the recording local until the user taps **Generate AI Notes**. Then verify consent and connectivity before upload.
+- Changing modes does not silently upload existing recordings.
+- Users can cancel pending jobs and delete local recordings/results.
+
+Auto mode means automatic processing after recording ends. It does not mean continuous or unattended microphone activation.
+
+## Backend processing
+
+The FastAPI backend will expose versioned endpoints for upload initiation, upload completion, job status, transcript retrieval, structured notes, and deletion. Uploads use HTTPS and authenticated, scoped access. Validate content type, file size, duration, ownership, and job state.
+
+Processing stages:
+
+1. Validate and temporarily stage authorized audio.
+2. Run server-side Whisper ASR.
+3. Preserve segment timestamps and language metadata where available.
+4. Run an LLM with a strict response schema:
+   - title and main topic
+   - concise summary
+   - key points
+   - decisions
+   - action items with owner/deadline only when stated
+   - open questions
+5. Link extracted claims to transcript segments/timestamps where possible.
+6. Return results to the client.
+7. Delete temporary audio according to the documented retention policy.
+
+Open-source models can reduce licensing/API dependencies, but server compute, bandwidth, and hosting still have costs. Do not promise free production inference.
+
+## Privacy and security
+
+- Explain that cloud processing sends audio off-device.
+- Obtain explicit cloud-processing consent before enabling Auto mode or starting a Manual upload.
+- Use TLS, authentication, scoped upload authorization, and server-side access controls.
+- Do not log audio, transcript text, or secrets.
+- Define and implement server retention/deletion before launch; do not claim immediate deletion until verified.
+- Store local audio and derived data in app-private storage. Add at-rest encryption and key management before production.
+- Provide cancellation, per-recording deletion, and account/data deletion workflows.
+- Obtain legally required participant consent and show a visible recording indicator.
+- Never implement covert recording or OS privacy-control bypasses.
+
+## Delivery phases
 
 ### Phase 0 — repository and CI
-- Product specification, privacy requirements, Flutter scaffold, CI.
-- Confirm clean Android and iOS builds.
+- Align documentation with the agreed hybrid architecture.
+- Fix Flutter analyzer/test failures.
+- Confirm Android debug/release build in CI.
 
-### Phase 1 — audio MVP
-- User-selected audio import.
-- Visible in-app recording on supported devices.
-- Playback, waveform/progress, cancellation and deletion.
+### Phase 1 — Android audio foundation
+- Keep explicit in-app microphone recording and user-selected import.
+- Add robust local metadata/storage lifecycle.
+- Add Auto/Manual mode settings and processing-state model (no cloud upload until consent and backend exist).
 
-### Phase 2 — local transcription
-- Integrate mobile-compatible ASR runtime.
-- Model download/import with checksum and license display.
-- Offline transcription with timestamps and language selection.
+### Phase 2 — call detection contracts
+- Add common call event and audio capability domain models.
+- Implement eligible SIM-call event detection in Kotlin.
+- Investigate WhatsApp/VoIP signals separately; publish only verified support.
+- Return Recording unsupported when audio is unavailable.
 
-### Phase 3 — notes
-- Local summarizer and strict output schema.
-- Topic, key points, decisions, action items, unresolved questions.
-- Transcript-linked evidence and manual editing.
+### Phase 3 — FastAPI backend
+- Add authenticated upload and job APIs.
+- Add consent-aware upload queue and retry handling.
 
-### Phase 4 — privacy and hardening
-- Encrypted database and audio files.
-- Key lifecycle, export/delete, crash-safe processing.
-- Permission review, threat modeling, device and battery tests.
+### Phase 4 — server-side AI
+- Integrate Whisper ASR.
+- Add LLM structured conversation extraction and transcript evidence.
 
-### Phase 5 — optional call-provider integrations
-- Only documented integrations with clear consent and OS/service compliance.
+### Phase 5 — privacy and hardening
+- Implement encryption, retention/deletion, security review, network tests, and device testing.
+
+### Phase 6 — iOS
+- Add Swift adapters only for capabilities supported by public iOS APIs.
+- Preserve the same cross-platform domain contracts and clearly expose platform limitations.

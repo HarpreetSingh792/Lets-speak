@@ -1,8 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show FontFeature;
-
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
@@ -105,7 +103,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
 
   Future<Directory> _recordingsDirectory() async {
     final root = await getApplicationDocumentsDirectory();
-    final directory = Directory(root.path + Platform.pathSeparator + 'recordings');
+    final directory = Directory('${root.path}${Platform.pathSeparator}recordings');
     if (!await directory.exists()) {
       await directory.create(recursive: true);
     }
@@ -114,7 +112,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
 
   Future<File> _libraryIndex() async {
     final root = await getApplicationDocumentsDirectory();
-    return File(root.path + Platform.pathSeparator + 'callmind_library.json');
+    return File('${root.path}${Platform.pathSeparator}callmind_library.json');
   }
 
   Future<void> _loadLibrary() async {
@@ -151,10 +149,8 @@ class _AudioHomePageState extends State<AudioHomePage> {
         return;
       }
       final directory = await _recordingsDirectory();
-      final filename = 'recording_' +
-          DateTime.now().millisecondsSinceEpoch.toString() +
-          '.m4a';
-      final path = directory.path + Platform.pathSeparator + filename;
+      final filename = 'recording_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final path = '${directory.path}${Platform.pathSeparator}$filename';
       await _recorder.start(
         const RecordConfig(
           encoder: AudioEncoder.aacLc,
@@ -187,7 +183,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
         final now = DateTime.now();
         final entry = AudioEntry(
           id: now.microsecondsSinceEpoch.toString(),
-          title: 'Recording ' + _dateLabel(now),
+          title: 'Recording ${_dateLabel(now)}',
           path: path,
           createdAt: now,
           durationSeconds: _elapsed.inSeconds,
@@ -216,7 +212,6 @@ class _AudioHomePageState extends State<AudioHomePage> {
     try {
       final files = await FilePicker.pickFiles(
         type: FileType.audio,
-        allowMultiple: true,
       );
       if (files.isEmpty) return;
 
@@ -226,7 +221,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
         if (bytes.isEmpty) continue;
         final safeName = picked.name.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
         final id = DateTime.now().microsecondsSinceEpoch.toString();
-        final path = directory.path + Platform.pathSeparator + id + '_' + safeName;
+        final path = '${directory.path}${Platform.pathSeparator}${id}_$safeName';
         await File(path).writeAsBytes(bytes, flush: true);
         _entries.insert(
           0,
@@ -296,8 +291,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
     final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
     final minute = local.minute.toString().padLeft(2, '0');
     final suffix = local.hour >= 12 ? 'PM' : 'AM';
-    return local.day.toString() + '/' + local.month.toString() +
-        ' ' + hour.toString() + ':' + minute + ' ' + suffix;
+    return '${local.day}/${local.month} $hour:$minute $suffix';
   }
 
   String _durationLabel(int seconds) {
@@ -306,8 +300,8 @@ class _AudioHomePageState extends State<AudioHomePage> {
     final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
     final secs = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     return hours > 0
-        ? hours.toString() + ':' + minutes + ':' + secs
-        : minutes + ':' + secs;
+        ? '$hours:$minutes:$secs'
+        : '$minutes:$secs';
   }
 
   @override
@@ -343,7 +337,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
             Text(
-              'Your conversations.\\nYour private memory.',
+              'Your conversations.\nYour private memory.',
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                     height: 1.12,
@@ -351,7 +345,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Capture or import audio. Keep it on your device.',
+              'Capture or import audio. Original files are saved on your device first.',
               style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                     color: Colors.white70,
                   ),
@@ -381,7 +375,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
                       ),
                 ),
                 Text(
-                  _entries.length.toString() + ' FILE' + (_entries.length == 1 ? '' : 'S'),
+                  '${_entries.length} FILE${_entries.length == 1 ? '' : 'S'}',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: Colors.white54,
                         letterSpacing: 1.2,
@@ -531,8 +525,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
           style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
         ),
         subtitle: Text(
-          entry.source + ' • ' + _dateLabel(entry.createdAt) +
-              ' • ' + _durationLabel(entry.durationSeconds),
+          '${entry.source} • ${_dateLabel(entry.createdAt)} • ${_durationLabel(entry.durationSeconds)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white54, fontSize: 10),
@@ -574,14 +567,14 @@ class _AudioHomePageState extends State<AudioHomePage> {
               children: [
                 Icon(Icons.auto_awesome, color: Color(0xFFB8ADFF), size: 19),
                 SizedBox(width: 8),
-                Text('On-device AI pipeline', style: TextStyle(fontWeight: FontWeight.w700)),
+                Text('Cloud AI pipeline', style: TextStyle(fontWeight: FontWeight.w700)),
               ],
             ),
             const SizedBox(height: 14),
             _pipelineStep('01', 'Audio capture and import', 'Available in this build', true),
-            _pipelineStep('02', 'Speech-to-text with Whisper', 'Next milestone', false),
-            _pipelineStep('03', 'Topics, decisions and action items', 'Planned', false),
-            _pipelineStep('04', 'Private searchable notes', 'Planned', false),
+            _pipelineStep('02', 'Whisper transcription (server-side)', 'Planned', false),
+            _pipelineStep('03', 'LLM summaries and action items', 'Planned', false),
+            _pipelineStep('04', 'Save transcript and notes locally', 'Planned', false),
           ],
         ),
       ),
@@ -615,14 +608,15 @@ class _AudioHomePageState extends State<AudioHomePage> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Your audio stays on this device',
+            Text('Local recording, optional cloud AI',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             SizedBox(height: 10),
             Text(
-              'This milestone stores recordings and imported files in app-private '
-              'storage. Cloud AI is not used. Encryption and local transcription '
-              'are upcoming milestones. Do not record anyone without the consent '
-              'required by applicable law.',
+              'Recordings and imported files are saved in app-private storage first. '
+              'Cloud transcription and AI notes are not connected in this build. '
+              'When cloud processing is introduced, audio will leave this device '
+              'only after you enable or initiate processing with clear consent. '
+              'Do not record anyone without the consent required by applicable law.',
               style: TextStyle(height: 1.5, color: Colors.white70),
             ),
           ],
