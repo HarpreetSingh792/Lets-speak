@@ -32,6 +32,16 @@ class MainActivity : FlutterActivity() {
             roleResult = null
         }
     }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7314) {
+            dataPermissionResult?.success(mapOf(
+                "contacts" to (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED),
+                "callLog" to (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            ))
+            dataPermissionResult = null
+        }
+    }
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         EventChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom_events").setStreamHandler(object : EventChannel.StreamHandler {
