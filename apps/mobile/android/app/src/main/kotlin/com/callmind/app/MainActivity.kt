@@ -16,7 +16,7 @@ class MainActivity : FlutterActivity() {
         var events: EventChannel.EventSink? = null
         var service: com.callmind.app.telecom.CallMindInCallService? = null
     }
-    override fun configureFlutterEngine(engine: FlutterEngine) {
+    private var roleResult: MethodChannel.Result? = null\n    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {\n        super.onActivityResult(requestCode, resultCode, data)\n        if (requestCode == 7313) {\n            roleResult?.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)\n            roleResult = null\n        }\n    }\n    override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         EventChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom_events").setStreamHandler(object : EventChannel.StreamHandler {
             override fun onListen(args: Any?, sink: EventChannel.EventSink?) { events = sink }
@@ -31,7 +31,7 @@ class MainActivity : FlutterActivity() {
                         val roles = getSystemService(RoleManager::class.java)
                         if (!roles.isRoleAvailable(RoleManager.ROLE_DIALER)) result.error("UNAVAILABLE", "Dialer role unavailable.", null)
                         else if (roles.isRoleHeld(RoleManager.ROLE_DIALER)) result.success(true)
-                        else { startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 7313); result.success(false) }
+                        else { roleResult = result; startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 7313) }
                     }
                 }
                 "placeCall" -> {
