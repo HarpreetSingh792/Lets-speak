@@ -14,7 +14,7 @@ class CallMindDialerPage extends StatefulWidget {
   State<CallMindDialerPage> createState() => _CallMindDialerPageState();
 }
 
-class _CallMindDialerPageState extends State<CallMindDialerPage> {
+class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBindingObserver {
   static const _green = Color(0xFF42D392);
   static const _digits = <String>[
     '1', '2', '3',
@@ -38,6 +38,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshDialerRole();
     _loadInitialDialNumber();
     _loadDeviceContacts();
@@ -48,6 +49,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
         if (number.isNotEmpty && mounted) _selectNumber(number);
       }
     }, onError: (Object _) {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshDialerRole();
+      _loadDeviceContacts();
+    }
   }
 
   Future<void> _loadInitialDialNumber() async {
@@ -74,6 +83,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
         final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
         final contactsGranted = permissions?['contacts'] ?? false;
         final callLogGranted = permissions?['callLog'] ?? false;
+        await _loadDeviceContacts();
         if (mounted) {
           _showMessage(
             contactsGranted && callLogGranted
@@ -206,6 +216,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _callEvents?.cancel();
     _numberController.dispose();
     super.dispose();
