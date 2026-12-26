@@ -17,8 +17,16 @@ class MainActivity : FlutterActivity() {
         var service: com.callmind.app.telecom.CallMindInCallService? = null
     }
     private var roleResult: MethodChannel.Result? = null
+    private var dataPermissionResult: MethodChannel.Result? = null
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7314) {
+            dataPermissionResult?.success(mapOf(
+                "contacts" to (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED),
+                "callLog" to (checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            ))
+            dataPermissionResult = null
+        }
         if (requestCode == 7313) {
             roleResult?.success((getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName)
             roleResult = null
@@ -40,6 +48,15 @@ class MainActivity : FlutterActivity() {
                         if (!roles.isRoleAvailable(RoleManager.ROLE_DIALER)) result.error("UNAVAILABLE", "Dialer role unavailable.", null)
                         else if (roles.isRoleHeld(RoleManager.ROLE_DIALER)) result.success(true)
                         else { roleResult = result; startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_DIALER), 7313) }
+                    }
+                }
+                "requestDataPermissions" -> {
+                    if (Build.VERSION.SDK_INT < 23) result.success(mapOf("contacts" to true, "callLog" to true))
+                    else {
+                        val missing = arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALL_LOG)
+                            .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+                        if (missing.isEmpty()) result.success(mapOf("contacts" to true, "callLog" to true))
+                        else { dataPermissionResult = result; requestPermissions(missing.toTypedArray(), 7314) }
                     }
                 }
                 "placeCall" -> {
