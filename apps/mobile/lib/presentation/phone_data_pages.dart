@@ -52,7 +52,7 @@ class _PhoneDataPage extends StatefulWidget {
   State<_PhoneDataPage> createState() => _PhoneDataPageState();
 }
 
-class _PhoneDataPageState extends State<_PhoneDataPage> {
+class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObserver {
   static const _channel = MethodChannel('callmind/telecom');
   static const _green = Color(0xFF42D392);
   late Future<List<Map<String, dynamic>>> _items;
@@ -63,6 +63,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _items = _load();
     {
       _callLogEvents = const EventChannel('callmind/telecom_events')
@@ -80,7 +81,13 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) _refresh();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _refreshDebounce?.cancel();
     _callLogEvents?.cancel();
     super.dispose();
