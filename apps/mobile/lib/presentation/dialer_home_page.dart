@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'phone_data_pages.dart';
@@ -14,7 +15,7 @@ class CallMindDialerPage extends StatefulWidget {
 }
 
 class _CallMindDialerPageState extends State<CallMindDialerPage> {
-  static const _green = Color(0xFF16834A);
+  static const _green = Color(0xFF42D392);
   static const _digits = <String>[
     '1', '2', '3',
     '4', '5', '6',
@@ -31,11 +32,26 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   bool _isLaunchingCall = false;
   static const _telecom = MethodChannel('callmind/telecom');
   bool _isDefaultDialer = false;
+  StreamSubscription<dynamic>? _callEvents;
 
   @override
   void initState() {
     super.initState();
     _refreshDialerRole();
+    _loadInitialDialNumber();
+    _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
+      if (event is Map && event['event'] == 'dialIntent') {
+        final number = event['number']?.toString() ?? '';
+        if (number.isNotEmpty && mounted) _selectNumber(number);
+      }
+    });
+  }
+
+  Future<void> _loadInitialDialNumber() async {
+    try {
+      final number = await _telecom.invokeMethod<String>('getInitialDialNumber');
+      if (number != null && number.isNotEmpty && mounted) _selectNumber(number);
+    } on PlatformException catch (_) {}
   }
 
   Future<void> _refreshDialerRole() async {
@@ -143,6 +159,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   @override
   void dispose() {
+    _callEvents?.cancel();
     _numberController.dispose();
     super.dispose();
   }
@@ -340,7 +357,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                   style: const TextStyle(
                     fontSize: 9,
                     letterSpacing: 1.1,
-                    color: Colors.black54,
+                    color: Colors.white54,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
