@@ -17,6 +17,7 @@ import com.callmind.app.MainActivity
 
 class CallControlActivity : Activity() {
     private var number = ""
+    private var contactName = ""
     private var state = -1
     private val green = Color.rgb(66, 211, 146)
     private val screenBackgroundColor = Color.rgb(10, 17, 16)
@@ -41,6 +42,7 @@ class CallControlActivity : Activity() {
 
     private fun readIntent(intent: android.content.Intent) {
         number = intent.getStringExtra("number").orEmpty()
+        contactName = intent.getStringExtra("contactName").orEmpty()
         state = intent.getIntExtra("state", -1)
     }
 
@@ -74,6 +76,7 @@ class CallControlActivity : Activity() {
             cornerRadius = dp(18).toFloat()
             if (enabled && !primary) setStroke(dp(1), Color.argb(90, 66, 211, 146))
         }
+        isSoundEffectsEnabled = false
         setOnClickListener { if (enabled) action() }
     }
 
@@ -121,12 +124,20 @@ class CallControlActivity : Activity() {
             addView(avatar, LinearLayout.LayoutParams(dp(86), dp(86)))
         }
         val title = TextView(this).apply {
-            text = if (number.isBlank()) "Unknown caller" else number
+            text = contactName.ifBlank { if (number.isBlank()) "Unknown caller" else number }
             textSize = 25f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(0, dp(8), 0, dp(8))
+        }
+        val numberLabel = TextView(this).apply {
+            text = number
+            textSize = 15f
+            setTextColor(Color.LTGRAY)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
+            visibility = if (contactName.isBlank() || number.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         }
         val status = TextView(this).apply {
             text = when (state) {
@@ -145,6 +156,7 @@ class CallControlActivity : Activity() {
         card.addView(brand)
         card.addView(avatarHolder)
         card.addView(title)
+        card.addView(numberLabel)
         card.addView(status)
 
         if (state == android.telecom.Call.STATE_RINGING) {
@@ -202,18 +214,36 @@ class CallControlActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(12), dp(12), dp(12))
         }
+        val entered = StringBuilder()
+        val display = TextView(this).apply {
+            text = ""
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(4), 0, dp(14))
+        }
+        panel.addView(display, LinearLayout.LayoutParams(-1, dp(44)))
         val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
         for (row in 0 until 4) {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (column in 0 until 3) {
                 val digit = digits[row * 3 + column]
-                line.addView(button(digit, {
+                val key = button(digit, {
+                    entered.append(digit)
+                    display.text = entered.toString()
                     MainActivity.service?.playDtmf(digit.first())
                     Handler(Looper.getMainLooper()).postDelayed({ MainActivity.service?.stopDtmf() }, 180)
-                }), weightedParams())
+                })
+                line.addView(key, weightedParams())
             }
             panel.addView(line)
         }
+        panel.addView(button("Delete", {
+            if (entered.isNotEmpty()) {
+                entered.deleteCharAt(entered.length - 1)
+                display.text = entered.toString()
+            }
+        }), params())
         AlertDialog.Builder(this)
             .setTitle("Keypad")
             .setView(panel)
