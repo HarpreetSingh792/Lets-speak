@@ -36,6 +36,6 @@ class CallMindInCallService : InCallService() {
     }
     fun answerCurrentCall() { active?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY) }
     fun endCurrentCall() { active?.disconnect() }
-    fun applyMute(muted: Boolean) { super.setMuted(muted) }
+    private var muted = false\n    fun toggleMute() { muted = !muted; super.setMuted(muted) }\n    fun applyMute(value: Boolean) { muted = value; super.setMuted(value) }
     override fun onDestroy() { if (MainActivity.service === this) MainActivity.service = null; super.onDestroy() }
 }
