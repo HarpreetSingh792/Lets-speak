@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 
 /// Familiar Android dialer surface. CallMind's AI workspace is intentionally
 /// kept behind a separate tab and retains its own glass visual identity.
@@ -28,6 +28,33 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   final _numberController = TextEditingController();
   int _selectedTab = 0;
   bool _isLaunchingCall = false;
+  static const _telecom = MethodChannel('callmind/telecom');
+  bool _isDefaultDialer = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshDialerRole();
+  }
+
+  Future<void> _refreshDialerRole() async {
+    try {
+      final held = await _telecom.invokeMethod<bool>('isDefaultDialer') ?? false;
+      if (mounted) setState(() => _isDefaultDialer = held);
+    } on PlatformException catch (_) {
+      if (mounted) setState(() => _isDefaultDialer = false);
+    }
+  }
+
+  Future<void> _requestDialerRole() async {
+    try {
+      await _telecom.invokeMethod<bool>('requestDefaultDialer');
+      await _refreshDialerRole();
+      if (mounted) _showMessage(_isDefaultDialer ? 'CallMind is now the default dialer.' : 'CallMind was not selected as the default dialer.');
+    } on PlatformException catch (error) {
+      if (mounted) _showMessage(error.message ?? 'Could not request the dialer role.');
+    }
+  }
 
   String get _number => _numberController.text.trim();
 
@@ -51,17 +78,15 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   Future<void> _startCall() async {
     if (_number.isEmpty || _isLaunchingCall) return;
+    if (!_isDefaultDialer) {
+      _showMessage('Set CallMind as the default dialer before placing calls here.');
+      return;
+    }
     setState(() => _isLaunchingCall = true);
     try {
-      final launched = await launchUrl(
-        Uri(scheme: 'tel', path: _number),
-        mode: LaunchMode.externalApplication,
-      );
-      if (!launched && mounted) {
-        _showMessage('Android could not open a dialer for this number.');
-      }
-    } catch (_) {
-      if (mounted) _showMessage('Unable to open the phone dialer.');
+      await _telecom.invokeMethod<bool>('placeCall', {'number': _number});
+    } on PlatformException catch (error) {
+      if (mounted) _showMessage(error.message ?? 'Unable to place this call.');
     } finally {
       if (mounted) setState(() => _isLaunchingCall = false);
     }
@@ -107,6 +132,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             ],
           ),
           actions: [
+            if (!_isDefaultDialer) TextButton(onPressed: _requestDialerRole, child: const Text('Set default')),
             IconButton(
               tooltip: 'Open AI recordings and notes',
               onPressed: () => setState(() => _selectedTab = 3),
@@ -252,7 +278,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Calls are handed to Android’s active phone app.',
+                  'CallMind is the default dialer.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.black54,
                       ),
