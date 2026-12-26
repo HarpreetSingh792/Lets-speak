@@ -15,9 +15,11 @@ void main() {
     expect(find.text('Your conversations.\nYour private memory.'), findsOneWidget);
     expect(find.text('New recording'), findsOneWidget);
 
-    // Import audio is below the recorder card in the workspace's ListView.
-    // Scroll it into view before asserting it is available.
-    await tester.ensureVisible(find.text('Import audio'));
+    // The audio workspace uses a lazy ListView, so Import audio may not
+    // exist in the widget tree until the list is scrolled far enough.
+    final audioList = find.byType(ListView);
+    expect(audioList, findsOneWidget);
+    await tester.drag(audioList, const Offset(0, -500));
     await tester.pumpAndSettle();
     expect(find.text('Import audio'), findsOneWidget);
   });
