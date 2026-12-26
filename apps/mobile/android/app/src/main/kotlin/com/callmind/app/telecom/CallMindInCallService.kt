@@ -2,7 +2,8 @@ package com.callmind.app.telecom
 
 import android.telecom.Call
 import android.telecom.InCallService
-import com.callmind.app.MainActivity\nimport android.content.Intent
+import com.callmind.app.MainActivity
+import android.content.Intent
 
 class CallMindInCallService : InCallService() {
     private var active: Call? = null
@@ -15,7 +16,8 @@ class CallMindInCallService : InCallService() {
         super.onCallAdded(call)
         active = call
         call.registerCallback(callback)
-        publish(call)\n        showCallUi(call)
+        publish(call)
+        showCallUi(call)
     }
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
@@ -23,7 +25,12 @@ class CallMindInCallService : InCallService() {
         publish(active)
         super.onCallRemoved(call)
     }
-    private fun showCallUi(call: Call?) {\n        if (call == null || call.state == Call.STATE_DISCONNECTED) return\n        val intent = Intent(this, CallControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)\n        startActivity(intent)\n    }\n    private fun publish(call: Call?) {
+    private fun showCallUi(call: Call?) {
+        if (call == null || call.state == Call.STATE_DISCONNECTED) return
+        val intent = Intent(this, CallControlActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        startActivity(intent)
+    }
+    private fun publish(call: Call?) {
         val state = when (call?.state) {
             Call.STATE_RINGING -> "ringing"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> "dialing"
@@ -36,6 +43,8 @@ class CallMindInCallService : InCallService() {
     }
     fun answerCurrentCall() { active?.answer(android.telecom.VideoProfile.STATE_AUDIO_ONLY) }
     fun endCurrentCall() { active?.disconnect() }
-    private var muted = false\n    fun toggleMute() { muted = !muted; super.setMuted(muted) }\n    fun applyMute(value: Boolean) { muted = value; super.setMuted(value) }
+    private var muted = false
+    fun toggleMute() { muted = !muted; super.setMuted(muted) }
+    fun applyMute(value: Boolean) { muted = value; super.setMuted(value) }
     override fun onDestroy() { if (MainActivity.service === this) MainActivity.service = null; super.onDestroy() }
 }
