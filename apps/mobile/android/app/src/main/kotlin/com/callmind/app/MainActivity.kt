@@ -135,7 +135,16 @@ class MainActivity : FlutterActivity() {
                     catch (e: Exception) { result.error("CALL_FAILED", e.message, null) }
                 }
                 "answerCall" -> { service?.answerCurrentCall(); result.success(service != null) }
+                "rejectCall" -> { service?.rejectCurrentCall(); result.success(service != null) }
                 "endCall" -> { service?.endCurrentCall(); result.success(service != null) }
+                "toggleHold" -> { service?.toggleHold(); result.success(service != null) }
+                "toggleSpeaker" -> { service?.toggleSpeaker(); result.success(service != null) }
+                "playDtmf" -> {
+                    val digit = call.argument<String>("digit")?.firstOrNull()
+                    if (digit == null) result.error("INVALID_DTMF", "A DTMF digit is required.", null)
+                    else { service?.playDtmf(digit); result.success(service != null) }
+                }
+                "stopDtmf" -> { service?.stopDtmf(); result.success(service != null) }
                 "setMuted" -> { service?.applyMute(call.argument<Boolean>("muted") ?: false); result.success(service != null) }
                 else -> result.notImplemented()
             }
