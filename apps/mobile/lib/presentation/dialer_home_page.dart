@@ -50,7 +50,20 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     try {
       await _telecom.invokeMethod<bool>('requestDefaultDialer');
       await _refreshDialerRole();
-      if (mounted) _showMessage(_isDefaultDialer ? 'CallMind is now the default dialer.' : 'CallMind was not selected as the default dialer.');
+      if (_isDefaultDialer) {
+        final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
+        final contactsGranted = permissions?['contacts'] ?? false;
+        final callLogGranted = permissions?['callLog'] ?? false;
+        if (mounted) {
+          _showMessage(
+            contactsGranted && callLogGranted
+                ? 'CallMind is default. Contacts and call history access granted.'
+                : 'CallMind is default. Enable Contacts and Call history permissions to sync your phone data.',
+          );
+        }
+      } else if (mounted) {
+        _showMessage('CallMind was not selected as the default dialer.');
+      }
     } on PlatformException catch (error) {
       if (mounted) _showMessage(error.message ?? 'Could not request the dialer role.');
     }
