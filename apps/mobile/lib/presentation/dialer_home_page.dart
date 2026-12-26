@@ -33,12 +33,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   static const _telecom = MethodChannel('callmind/telecom');
   bool _isDefaultDialer = false;
   StreamSubscription<dynamic>? _callEvents;
+  List<Map<String, dynamic>> _deviceContacts = [];
 
   @override
   void initState() {
     super.initState();
     _refreshDialerRole();
     _loadInitialDialNumber();
+    _loadDeviceContacts();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
       if (event is Map && event['event'] == 'dialIntent') {
         final number = event['number']?.toString() ?? '';
@@ -87,6 +89,42 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   }
 
   String get _number => _numberController.text.trim();
+
+  Future<void> _loadDeviceContacts() async {
+    try {
+      final rows = await _telecom.invokeListMethod<dynamic>('getContacts') ?? [];
+      if (!mounted) return;
+      setState(() => _deviceContacts = rows.whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row)).toList());
+    } catch (_) {
+      // Contact suggestions remain unavailable until the user grants permission.
+    }
+  }
+
+  Future<void> _saveNumberAsContact() async {
+    if (_number.isEmpty) return;
+    try {
+      await _telecom.invokeMethod<bool>('createContact', {'number': _number});
+      _showMessage('Complete saving the contact in your Contacts app.');
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Could not open contact creation.');
+    }
+  }
+
+  void _clearNumber() {
+    _numberController.clear();
+    setState(() {});
+  }
+
+  List<Map<String, dynamic>> get _matchingContacts {
+    final query = _number.replaceAll(RegExp(r'\\D'), '');
+    if (query.length < 2) return const [];
+    return _deviceContacts.where((contact) {
+      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\\D'), '');
+      final name = (contact['name'] ?? '').toString().toLowerCase();
+      return number.contains(query) || name.contains(_number.toLowerCase());
+    }).take(4).toList();
+  }
 
   void _appendDigit(String digit) {
     final characters = _numberController.text.split('');
@@ -277,15 +315,34 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                     ),
                     SizedBox(
                       width: 42,
-                      child: IconButton(
-                        tooltip: 'Delete at cursor',
-                        onPressed: _number.isEmpty ? null : _removeDigit,
-                        icon: const Icon(Icons.backspace_outlined, color: Colors.white70),
+                      child: GestureDetector(
+                        onTap: _number.isEmpty ? null : _removeDigit,
+                        onLongPress: _number.isEmpty ? null : _clearNumber,
+                        child: Tooltip(
+                          message: 'Tap to delete. Hold to clear all.',
+                          child: Icon(Icons.backspace_outlined,
+                              color: _number.isEmpty ? Colors.white24 : Colors.white70),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              if (_number.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                if (_matchingContacts.isNotEmpty)
+                  ..._matchingContacts.map((contact) => ListTile(
+                    dense: true,
+                    leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                    title: Text((contact['name'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
+                    subtitle: Text((contact['number'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
+                    onTap: () => _selectNumber((contact['number'] ?? '').toString()),
+                  )),
+                if (_matchingContacts.isEmpty)
+                  Align(alignment: Alignment.centerRight,
+                    child: TextButton.icon(onPressed: _saveNumberAsContact,
+                      icon: const Icon(Icons.person_add_alt_1), label: const Text('Create contact'))),
+              ],
               const SizedBox(height: 22),
               ...List.generate(4, (row) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
