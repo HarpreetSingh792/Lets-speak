@@ -5,8 +5,8 @@ import '../domain/recording_entry.dart';
 
 /// Persists recording metadata independently of the UI.
 ///
-/// Writes use a temporary file followed by rename so an interrupted write is
-/// less likely to corrupt the last valid library index.
+/// The temporary file is renamed over the index after it has been flushed,
+/// keeping the previous index intact if serialization or writing fails.
 class RecordingLibraryStore {
   RecordingLibraryStore(this.indexFile);
 
@@ -35,9 +35,6 @@ class RecordingLibraryStore {
     final payload = jsonEncode(entries.map((entry) => entry.toJson()).toList());
 
     await temporaryFile.writeAsString(payload, flush: true);
-    if (await indexFile.exists()) {
-      await indexFile.delete();
-    }
     await temporaryFile.rename(indexFile.path);
   }
 }
