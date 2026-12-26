@@ -86,10 +86,13 @@ class PhoneDataProvider(private val context: Context) {
             val durationIndex = cursor.getColumnIndexOrThrow(CallLog.Calls.DURATION)
             val accountIndex = cursor.getColumnIndexOrThrow(CallLog.Calls.PHONE_ACCOUNT_ID)
             while (cursor.moveToNext() && rows.size < 200) {
+                val number = cursor.getString(numberIndex).orEmpty()
+                val cachedName = cursor.getString(nameIndex).orEmpty()
+                val resolvedName = cachedName.ifBlank { lookupContactName(number).orEmpty() }
                 rows.add(mapOf(
                     "id" to cursor.getString(idIndex).orEmpty(),
-                    "name" to cursor.getString(nameIndex).orEmpty(),
-                    "number" to cursor.getString(numberIndex).orEmpty(),
+                    "name" to resolvedName,
+                    "number" to number,
                     "type" to cursor.getInt(typeIndex),
                     "date" to cursor.getLong(dateIndex),
                     "durationSeconds" to cursor.getLong(durationIndex),
