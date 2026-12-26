@@ -35,13 +35,32 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun registerCallLogObserver() {
-        if (callLogObserver != null) return
-        callLogObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        // READ_CALL_LOG is a runtime, hard-restricted permission on modern Android.
+        // Registering the protected Call Log URI before permission is granted can throw
+        // SecurityException during Activity.onCreate and prevent the app from launching.
+        if (callLogObserver != null || Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 events?.success(mapOf("event" to "callLogChanged"))
             }
         }
-        contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, callLogObserver!!)
+        try {
+            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            callLogObserver = observer
+        } catch (_: SecurityException) {
+            // Call history is optional. Never let an unavailable permission crash startup.
+            callLogObserver = null
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Also picks up a permission granted later from Android App info.
+        registerCallLogObserver()
     }
 
     override fun onDestroy() {
