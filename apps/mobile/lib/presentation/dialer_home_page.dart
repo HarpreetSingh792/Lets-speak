@@ -102,6 +102,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     }
   }
 
+  Future<void> _createContact() async {
+    try {
+      await _telecom.invokeMethod<bool>('createContact', {'number': _number});
+    } on PlatformException catch (error) {
+      _showMessage(error.message ?? 'Could not open contact creation.');
+    }
+  }
+
   Future<void> _saveNumberAsContact() async {
     if (_number.isEmpty) return;
     try {
@@ -232,6 +240,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             ],
           ),
           actions: [
+            if (_selectedTab == 2) IconButton(tooltip: 'Create contact', onPressed: _createContact, icon: const Icon(Icons.person_add_alt_1)),
             if (!_isDefaultDialer) TextButton(onPressed: _requestDialerRole, child: const Text('Set default')),
             IconButton(
               tooltip: 'Open AI recordings and notes',
