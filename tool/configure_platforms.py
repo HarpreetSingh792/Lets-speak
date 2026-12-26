@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1] / "apps" / "mobile"
 manifest = root / "android/app/src/main/AndroidManifest.xml"
 if manifest.exists():
     content = manifest.read_text()
-    for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG"):
+    for permission in ("RECORD_AUDIO", "CALL_PHONE"):
         value = f'    <uses-permission android:name="android.permission.{permission}" />\n'
         if f"android.permission.{permission}" not in content:
             content = content.replace("<application", value + "    <application", 1)
