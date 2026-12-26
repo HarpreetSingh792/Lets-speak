@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+import 'presentation/dialer_home_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +37,9 @@ class CallMindApp extends StatelessWidget {
           ),
         ),
       ),
-      home: const AudioHomePage(),
+      home: CallMindDialerPage(
+        libraryBuilder: (_) => const AudioHomePage(),
+      ),
     );
   }
 }
