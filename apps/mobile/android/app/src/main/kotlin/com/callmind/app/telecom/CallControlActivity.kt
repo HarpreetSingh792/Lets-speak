@@ -25,6 +25,7 @@ class CallControlActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         readIntent(intent)
+        if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
         render()
     }
 
@@ -33,6 +34,7 @@ class CallControlActivity : Activity() {
         if (intent != null) {
             setIntent(intent)
             readIntent(intent)
+            if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
             render()
         }
     }
