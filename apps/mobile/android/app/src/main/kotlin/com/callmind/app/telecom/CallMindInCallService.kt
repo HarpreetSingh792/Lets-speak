@@ -27,6 +27,14 @@ class CallMindInCallService : InCallService() {
         MainActivity.service = this
     }
 
+    override fun onCallAudioStateChanged(audioState: CallAudioState) {
+        super.onCallAudioStateChanged(audioState)
+        muted = audioState.isMuted
+        speakerEnabled = audioState.route == CallAudioState.ROUTE_SPEAKER
+        publish(active)
+        showCallUi(active)
+    }
+
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
         active = call
@@ -98,23 +106,39 @@ class CallMindInCallService : InCallService() {
         if (call.state == Call.STATE_HOLDING) call.unhold() else call.hold()
     }
 
+    val isMutedNow: Boolean get() = muted
+    val isSpeakerEnabledNow: Boolean get() = speakerEnabled
+
     fun toggleMute() {
-        muted = !muted
-        setMuted(muted)
-        publish(active)
+        if (active == null) return
+        applyMute(!muted)
     }
 
     fun applyMute(value: Boolean) {
+        if (active == null) return
         muted = value
         setMuted(value)
         publish(active)
+        showCallUi(active)
     }
 
     fun toggleSpeaker() {
-        speakerEnabled = !speakerEnabled
+        val call = active ?: return
+        val audio = callAudioState ?: return
+        val speakerRoute = CallAudioState.ROUTE_SPEAKER
+        if (!speakerEnabled && (audio.supportedRouteMask and speakerRoute) == 0) return
+        val targetRoute = if (speakerEnabled) {
+            if ((audio.supportedRouteMask and CallAudioState.ROUTE_EARPIECE) != 0) {
+                CallAudioState.ROUTE_EARPIECE
+            } else {
+                audio.supportedRouteMask and -audio.supportedRouteMask
+            }
+        } else {
+            speakerRoute
+        }
         @Suppress("DEPRECATION")
-        setAudioRoute(if (speakerEnabled) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_EARPIECE)
-        publish(active)
+        setAudioRoute(targetRoute)
+        showCallUi(call)
     }
 
     fun playDtmf(digit: Char) {
