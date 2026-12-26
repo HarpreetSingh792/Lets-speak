@@ -241,127 +241,126 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
 
   Widget _buildKeypad() {
     return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
-            child: Column(
-              children: [
-                SizedBox(
-                  height: 58,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _numberController,
-                          keyboardType: TextInputType.phone,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 28,
-                            letterSpacing: 1.3,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'Enter number',
-                            border: InputBorder.none,
-                          ),
-                          onChanged: (_) => setState(() {}),
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 38),
+          child: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF172321).withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: const Color(0x5542D392)),
+                  boxShadow: const [BoxShadow(color: Color(0x1F42D392), blurRadius: 24, spreadRadius: 1)],
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 42),
+                    Expanded(
+                      child: TextField(
+                        controller: _numberController,
+                        keyboardType: TextInputType.phone,
+                        textAlign: TextAlign.center,
+                        textAlignVertical: TextAlignVertical.center,
+                        style: const TextStyle(fontSize: 29, letterSpacing: 1.5, fontWeight: FontWeight.w500, color: Colors.white),
+                        decoration: const InputDecoration(
+                          hintText: 'Enter number',
+                          hintStyle: TextStyle(color: Colors.white38, fontSize: 22),
+                          border: InputBorder.none,
+                          isCollapsed: true,
                         ),
+                        onChanged: (_) => setState(() {}),
                       ),
-                      IconButton(
+                    ),
+                    SizedBox(
+                      width: 42,
+                      child: IconButton(
                         tooltip: 'Delete at cursor',
                         onPressed: _number.isEmpty ? null : _removeDigit,
-                        icon: const Icon(Icons.backspace_outlined),
+                        icon: const Icon(Icons.backspace_outlined, color: Colors.white70),
                       ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 22),
-                const SizedBox(height: 8),
-                ...List.generate(4, (row) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: List.generate(3, (column) {
-                        if (row == 3 && column == 0) {
-                          return _specialKey('*', onTap: () => _appendDigit('*'));
-                        }
-                        if (row == 3 && column == 2) {
-                          return _specialKey('#', onTap: () => _appendDigit('#'));
-                        }
-                        if (row == 3) return _numberKey('0', '');
-                        final digit = _digits[row * 3 + column];
-                        return _numberKey(digit, _letters[digit] ?? '');
-                      }),
                     ),
-                  );
-                }),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: 68,
-                  height: 68,
-                  child: FilledButton(
-                    onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _green,
-                      foregroundColor: Colors.white,
-                      shape: const CircleBorder(),
-                      padding: EdgeInsets.zero,
-                    ),
-                    child: _isLaunchingCall
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                          )
-                        : const Icon(Icons.call_rounded, size: 29),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              ...List.generate(4, (row) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: List.generate(3, (column) {
+                    if (row == 3 && column == 0) return _specialKey('*', onTap: () => _appendDigit('*'));
+                    if (row == 3 && column == 2) return _specialKey('#', onTap: () => _appendDigit('#'));
+                    if (row == 3) return _numberKey('0', '+');
+                    final digit = _digits[row * 3 + column];
+                    return _numberKey(digit, _letters[digit] ?? '');
+                  }),
+                ),
+              )),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: 72,
+                height: 72,
+                child: FilledButton(
+                  onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _green,
+                    foregroundColor: const Color(0xFF06130D),
+                    shape: const CircleBorder(),
+                    padding: EdgeInsets.zero,
+                    elevation: 8,
+                    shadowColor: _green.withValues(alpha: 0.32),
                   ),
+                  child: _isLaunchingCall
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.call_rounded, size: 30),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  _isDefaultDialer
-                      ? 'Default phone app'
-                      : 'Set CallMind as your phone app to place SIM calls. If Android blocks it, allow restricted settings in App info and retry.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.white54,
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _isDefaultDialer ? 'CallMind phone' : 'Set CallMind as your default phone app to place SIM calls.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
   Widget _numberKey(String digit, String letters) {
     return SizedBox(
       width: 82,
-      height: 70,
+      height: 72,
       child: Material(
-        color: const Color(0xFF17201F),
+        color: Colors.transparent,
         shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => _appendDigit(digit),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
-              if (letters.isNotEmpty)
-                Text(
-                  letters,
-                  style: const TextStyle(
-                    fontSize: 9,
-                    letterSpacing: 1.1,
-                    color: Colors.white54,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-            ],
+        child: Ink(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF263632), Color(0xFF141D1B)],
+            ),
+            border: Border.all(color: const Color(0x5542D392)),
+            boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 5))],
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => _appendDigit(digit),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
+                if (letters.isNotEmpty)
+                  Text(letters, style: const TextStyle(fontSize: 9, letterSpacing: 1.1, color: Colors.white54, fontWeight: FontWeight.w600)),
+              ],
+            ),
           ),
         ),
       ),
@@ -371,15 +370,20 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   Widget _specialKey(String digit, {required VoidCallback onTap}) {
     return SizedBox(
       width: 82,
-      height: 70,
+      height: 72,
       child: Material(
-        color: const Color(0xFF17201F),
+        color: Colors.transparent,
         shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Center(
-            child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
+        child: Ink(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF1B2926),
+            border: Border.all(color: const Color(0x5542D392)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Center(child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white))),
           ),
         ),
       ),
