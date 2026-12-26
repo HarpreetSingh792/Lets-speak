@@ -29,6 +29,8 @@ void main() {
     );
     final newer = older.copyWith(
       title: 'Newer',
+      // Each recording has a stable, unique identifier.
+
       createdAt: DateTime.utc(2026, 12, 26),
     );
 
