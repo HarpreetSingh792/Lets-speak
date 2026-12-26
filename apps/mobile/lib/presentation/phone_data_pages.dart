@@ -191,7 +191,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> {
                             : number;
                         return Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF17201F).withOpacity(0.92),
+                            color: const Color(0xFF17201F).withValues(alpha: 0.92),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(color: const Color(0x3342D392)),
                           ),
