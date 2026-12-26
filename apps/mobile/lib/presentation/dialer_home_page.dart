@@ -42,6 +42,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     _loadInitialDialNumber();
     _loadDeviceContacts();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
+      if (event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
       if (event is Map && event['event'] == 'dialIntent') {
         final number = event['number']?.toString() ?? '';
         if (number.isNotEmpty && mounted) _selectNumber(number);
@@ -117,10 +118,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
   }
 
   List<Map<String, dynamic>> get _matchingContacts {
-    final query = _number.replaceAll(RegExp(r'\\D'), '');
+    final query = _number.replaceAll(RegExp(r'\D'), '');
     if (query.length < 2) return const [];
     return _deviceContacts.where((contact) {
-      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\\D'), '');
+      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
       final name = (contact['name'] ?? '').toString().toLowerCase();
       return number.contains(query) || name.contains(_number.toLowerCase());
     }).take(4).toList();
