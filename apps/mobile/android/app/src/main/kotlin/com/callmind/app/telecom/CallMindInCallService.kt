@@ -39,11 +39,12 @@ class CallMindInCallService : InCallService() {
         call.unregisterCallback(callback)
         if (active === call) active = calls.lastOrNull()
         publish(active)
+        if (active != null) showCallUi(active) else showCallUi(call)
         super.onCallRemoved(call)
     }
 
     private fun showCallUi(call: Call?) {
-        if (call == null || call.state == Call.STATE_DISCONNECTED) return
+        if (call == null) return
         val intent = Intent(this, CallControlActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra("number", call.details.handle?.schemeSpecificPart.orEmpty())
