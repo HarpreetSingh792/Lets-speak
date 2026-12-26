@@ -44,14 +44,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
         final number = event['number']?.toString() ?? '';
         if (number.isNotEmpty && mounted) _selectNumber(number);
       }
-    });
+    }, onError: (Object _) {});
   }
 
   Future<void> _loadInitialDialNumber() async {
     try {
       final number = await _telecom.invokeMethod<String>('getInitialDialNumber');
       if (number != null && number.isNotEmpty && mounted) _selectNumber(number);
-    } on PlatformException catch (_) {}
+    } catch (_) {}
   }
 
   Future<void> _refreshDialerRole() async {
