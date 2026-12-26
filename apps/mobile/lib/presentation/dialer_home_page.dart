@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'phone_data_pages.dart';
 
 /// Familiar Android dialer surface. CallMind's AI workspace is intentionally
 /// kept behind a separate tab and retains its own glass visual identity.
@@ -126,6 +127,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
     }
   }
 
+  void _selectNumber(String number) {
+    setState(() {
+      _numberController.text = number;
+      _numberController.selection = TextSelection.collapsed(offset: number.length);
+      _selectedTab = 0;
+    });
+  }
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -144,13 +153,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
       data: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: _green,
-          brightness: Brightness.light,
-          surface: const Color(0xFFF8FAF8),
+          seedColor: const Color(0xFF42D392),
+          brightness: Brightness.dark,
+          surface: const Color(0xFF111817),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF8FAF8),
+        scaffoldBackgroundColor: const Color(0xFF0D1112),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFF8FAF8),
+          backgroundColor: Color(0xFF0D1112),
+          foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
         ),
@@ -180,16 +190,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             index: _selectedTab,
             children: [
               _buildKeypad(),
-              _buildEmptyState(
-                icon: Icons.history_rounded,
-                title: 'Recent calls',
-                message: 'Your call history will appear here when Android Telecom is connected.',
-              ),
-              _buildEmptyState(
-                icon: Icons.people_outline_rounded,
-                title: 'Contacts',
-                message: 'Your contacts will appear here after contact access is integrated.',
-              ),
+              RecentCallsPage(onCall: _selectNumber),
+              ContactsPage(onCall: _selectNumber),
               widget.libraryBuilder(context),
             ],
           ),
@@ -306,7 +308,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                       ? 'Default phone app'
                       : 'Set CallMind as your phone app to place SIM calls. If Android blocks it, allow restricted settings in App info and retry.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.black54,
+                        color: Colors.white54,
                       ),
                   textAlign: TextAlign.center,
                 ),
@@ -323,7 +325,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
       width: 82,
       height: 70,
       child: Material(
-        color: Colors.white,
+        color: const Color(0xFF17201F),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
@@ -331,7 +333,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
+              Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
               if (letters.isNotEmpty)
                 Text(
                   letters,
@@ -354,7 +356,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
       width: 82,
       height: 70,
       child: Material(
-        color: Colors.white,
+        color: const Color(0xFF17201F),
         shape: const CircleBorder(),
         child: InkWell(
           customBorder: const CircleBorder(),
