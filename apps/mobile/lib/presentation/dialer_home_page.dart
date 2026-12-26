@@ -216,26 +216,18 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
             constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
             child: Column(
               children: [
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Keypad',
-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                const SizedBox(height: 8),
                 SizedBox(
-                  height: 54,
+                  height: 58,
                   child: Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: _numberController,
                           keyboardType: TextInputType.phone,
-                          textAlign: TextAlign.center,\n                          autofocus: false,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
-                            fontSize: 27,
-                            letterSpacing: 1.2,
+                            fontSize: 28,
+                            letterSpacing: 1.3,
                             fontWeight: FontWeight.w500,
                           ),
                           decoration: const InputDecoration(
@@ -246,14 +238,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Delete last digit',
+                        tooltip: 'Delete at cursor',
                         onPressed: _number.isEmpty ? null : _removeDigit,
                         icon: const Icon(Icons.backspace_outlined),
                       ),
                     ],
                   ),
                 ),
-                const Divider(height: 18),
+                const Divider(height: 22),
                 const SizedBox(height: 8),
                 ...List.generate(4, (row) {
                   return Padding(
@@ -267,16 +259,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                         if (row == 3 && column == 2) {
                           return _specialKey('#', onTap: () => _appendDigit('#'));
                         }
-                        if (row == 3) {
-                          return _numberKey('0', '');
-                        }
+                        if (row == 3) return _numberKey('0', '');
                         final digit = _digits[row * 3 + column];
                         return _numberKey(digit, _letters[digit] ?? '');
                       }),
                     ),
                   );
                 }),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 SizedBox(
                   width: 68,
                   height: 68,
@@ -299,7 +289,9 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  _isDefaultDialer ? 'Default phone app' : 'Choose CallMind as your phone app to place SIM calls.',
+                  _isDefaultDialer
+                      ? 'Default phone app'
+                      : 'Set CallMind as your phone app to place SIM calls.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Colors.black54,
                       ),
