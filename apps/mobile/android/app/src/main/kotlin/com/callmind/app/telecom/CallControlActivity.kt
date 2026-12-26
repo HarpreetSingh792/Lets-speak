@@ -82,6 +82,7 @@ class CallControlActivity : Activity() {
         val isHeld = state == android.telecom.Call.STATE_HOLDING
         val isMuted = service?.isMutedNow == true
         val isSpeaker = service?.isSpeakerEnabledNow == true
+        val speakerSupported = service?.isSpeakerRouteSupportedNow == true
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -160,7 +161,7 @@ class CallControlActivity : Activity() {
             firstRow.addView(button("Keypad", { showDtmfPad() }), weightedParams())
             firstRow.addView(button(if (isSpeaker) "Speaker on" else "Speaker", {
                 MainActivity.service?.toggleSpeaker()
-            }, primary = isSpeaker), weightedParams())
+            }, primary = isSpeaker, enabled = speakerSupported), weightedParams())
             card.addView(firstRow)
 
             val secondRow = LinearLayout(this).apply {
@@ -177,7 +178,7 @@ class CallControlActivity : Activity() {
         }
 
         val capabilityNote = TextView(this).apply {
-            text = "Recording and call noise reduction are unavailable for this SIM call on this Android build. Android does not expose a supported two-way call-audio capture or third-party uplink noise-control API here."
+            text = "Recording and call noise reduction are unavailable for this SIM call on this Android build. Speaker routing is disabled if Android does not report a supported speaker route. Android does not expose a supported two-way call-audio capture or third-party uplink noise-control API here."
             textSize = 11f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
