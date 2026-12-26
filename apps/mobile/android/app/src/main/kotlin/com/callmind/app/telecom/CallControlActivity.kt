@@ -48,53 +48,84 @@ class CallControlActivity : Activity() {
 
     private fun glassBackground(): GradientDrawable = GradientDrawable().apply {
         setColor(Color.rgb(24, 36, 32))
-        cornerRadius = dp(24).toFloat()
+        cornerRadius = dp(28).toFloat()
         setStroke(dp(1), Color.argb(90, 66, 211, 146))
     }
 
-    private fun button(label: String, action: () -> Unit, primary: Boolean = false): Button {
-        return Button(this).apply {
-            text = label
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(if (primary) Color.rgb(5, 24, 15) else Color.WHITE)
-            background = GradientDrawable().apply {
-                setColor(if (primary) green else Color.rgb(35, 50, 45))
-                cornerRadius = dp(18).toFloat()
-                if (!primary) setStroke(dp(1), Color.argb(90, 66, 211, 146))
-            }
-            setOnClickListener { action() }
+    private fun button(
+        label: String,
+        action: () -> Unit,
+        primary: Boolean = false,
+        enabled: Boolean = true
+    ): Button = Button(this).apply {
+        text = label
+        isAllCaps = false
+        textSize = 14f
+        isEnabled = enabled
+        setTextColor(
+            if (!enabled) Color.rgb(130, 145, 138)
+            else if (primary) Color.rgb(5, 24, 15) else Color.WHITE
+        )
+        background = GradientDrawable().apply {
+            setColor(
+                if (!enabled) Color.rgb(35, 43, 40)
+                else if (primary) green else Color.rgb(35, 50, 45)
+            )
+            cornerRadius = dp(18).toFloat()
+            if (enabled && !primary) setStroke(dp(1), Color.argb(90, 66, 211, 146))
         }
+        setOnClickListener { if (enabled) action() }
     }
 
     private fun render() {
+        val service = MainActivity.service
+        val isHeld = state == android.telecom.Call.STATE_HOLDING
+        val isMuted = service?.isMutedNow == true
+        val isSpeaker = service?.isSpeakerEnabledNow == true
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(36), dp(24), dp(36))
+            setPadding(dp(22), dp(28), dp(22), dp(28))
             setBackgroundColor(screenBackgroundColor)
         }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(24), dp(32), dp(24), dp(28))
+            setPadding(dp(22), dp(28), dp(22), dp(24))
             background = glassBackground()
         }
         val brand = TextView(this).apply {
             text = "CALLMIND"
             textSize = 12f
-            letterSpacing = 0.18f
+            letterSpacing = 0.2f
             setTextColor(green)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
-        val title = TextView(this).apply {
-            text = if (number.isBlank()) "Unknown caller" else number
+        val avatar = TextView(this).apply {
+            text = if (number.isBlank()) "?" else number.takeLast(2)
             textSize = 27f
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(0, dp(24), 0, dp(8))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(39, 75, 59))
+                setStroke(dp(1), Color.argb(120, 66, 211, 146))
+            }
+        }
+        val avatarHolder = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(22), 0, dp(12))
+            addView(avatar, LinearLayout.LayoutParams(dp(86), dp(86)))
+        }
+        val title = TextView(this).apply {
+            text = if (number.isBlank()) "Unknown caller" else number
+            textSize = 25f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(8))
         }
         val status = TextView(this).apply {
             text = when (state) {
@@ -106,11 +137,12 @@ class CallControlActivity : Activity() {
                 else -> "Call"
             }
             textSize = 15f
-            setTextColor(Color.LTGRAY)
+            setTextColor(if (isHeld) green else Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(28))
+            setPadding(0, 0, 0, dp(24))
         }
         card.addView(brand)
+        card.addView(avatarHolder)
         card.addView(title)
         card.addView(status)
 
@@ -118,25 +150,40 @@ class CallControlActivity : Activity() {
             card.addView(button("Answer", { MainActivity.service?.answerCurrentCall(); finish() }, true), params())
             card.addView(button("Decline", { MainActivity.service?.rejectCurrentCall(); finish() }), params())
         } else {
-            val firstRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            firstRow.addView(button("Mute", { MainActivity.service?.toggleMute() }, true), weightedParams())
-            firstRow.addView(button("Speaker", { MainActivity.service?.toggleSpeaker() }), weightedParams())
+            val firstRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            firstRow.addView(button(if (isMuted) "Unmute" else "Mute", {
+                MainActivity.service?.toggleMute()
+            }, primary = isMuted), weightedParams())
+            firstRow.addView(button("Keypad", { showDtmfPad() }), weightedParams())
+            firstRow.addView(button(if (isSpeaker) "Speaker on" else "Speaker", {
+                MainActivity.service?.toggleSpeaker()
+            }, primary = isSpeaker), weightedParams())
             card.addView(firstRow)
-            val secondRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-            secondRow.addView(button("Hold", { MainActivity.service?.toggleHold() }), weightedParams())
-            secondRow.addView(button("Keypad", { showDtmfPad() }), weightedParams())
+
+            val secondRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            secondRow.addView(button(if (isHeld) "Resume" else "Hold", {
+                MainActivity.service?.toggleHold()
+            }, primary = isHeld), weightedParams())
+            secondRow.addView(button("Record", {}, enabled = false), weightedParams())
+            secondRow.addView(button("Noise reduction", {}, enabled = false), weightedParams())
             card.addView(secondRow)
-            card.addView(button("End call", { MainActivity.service?.endCurrentCall(); finish() }), params())
+            card.addView(button("End call", { MainActivity.service?.endCurrentCall(); finish() }, primary = true), params())
         }
 
-        val recordingNotice = TextView(this).apply {
-            text = "Call recording unavailable for this SIM call on this Android build. CallMind will not create an incomplete recording."
-            textSize = 12f
+        val capabilityNote = TextView(this).apply {
+            text = "Recording and call noise reduction are unavailable for this SIM call on this Android build. Android does not expose a supported two-way call-audio capture or third-party uplink noise-control API here."
+            textSize = 11f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(18), dp(12), 0)
+            setPadding(dp(10), dp(18), dp(10), 0)
         }
-        card.addView(recordingNotice)
+        card.addView(capabilityNote)
         root.addView(card, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
@@ -145,8 +192,8 @@ class CallControlActivity : Activity() {
         topMargin = dp(10)
     }
 
-    private fun weightedParams(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(0, dp(52), 1f).apply {
-        setMargins(dp(4), dp(8), dp(4), dp(8))
+    private fun weightedParams(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+        setMargins(dp(3), dp(7), dp(3), dp(7))
     }
 
     private fun showDtmfPad() {
