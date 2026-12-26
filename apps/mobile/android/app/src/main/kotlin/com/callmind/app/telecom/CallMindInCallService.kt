@@ -6,6 +6,7 @@ import android.telecom.InCallService
 import android.telecom.VideoProfile
 import android.content.Intent
 import com.callmind.app.MainActivity
+import com.callmind.app.PhoneDataProvider
 
 class CallMindInCallService : InCallService() {
     private var active: Call? = null
@@ -53,9 +54,12 @@ class CallMindInCallService : InCallService() {
 
     private fun showCallUi(call: Call?) {
         if (call == null) return
+        val number = call.details.handle?.schemeSpecificPart.orEmpty()
+        val contactName = try { PhoneDataProvider(this).lookupContactName(number) } catch (_: Exception) { null }
         val intent = Intent(this, CallControlActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra("number", call.details.handle?.schemeSpecificPart.orEmpty())
+            putExtra("number", number)
+            putExtra("contactName", contactName.orEmpty())
             putExtra("state", call.state)
         }
         startActivity(intent)
