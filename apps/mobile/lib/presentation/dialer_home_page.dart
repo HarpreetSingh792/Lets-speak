@@ -1,0 +1,339 @@
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+/// Familiar Android dialer surface. CallMind's AI workspace is intentionally
+/// kept behind a separate tab and retains its own glass visual identity.
+class CallMindDialerPage extends StatefulWidget {
+  const CallMindDialerPage({super.key, required this.libraryBuilder});
+
+  final WidgetBuilder libraryBuilder;
+
+  @override
+  State<CallMindDialerPage> createState() => _CallMindDialerPageState();
+}
+
+class _CallMindDialerPageState extends State<CallMindDialerPage> {
+  static const _green = Color(0xFF16834A);
+  static const _digits = <String>[
+    '1', '2', '3',
+    '4', '5', '6',
+    '7', '8', '9',
+    '*', '0', '#',
+  ];
+  static const _letters = <String, String>{
+    '2': 'ABC', '3': 'DEF', '4': 'GHI', '5': 'JKL',
+    '6': 'MNO', '7': 'PQRS', '8': 'TUV', '9': 'WXYZ',
+  };
+
+  final _numberController = TextEditingController();
+  int _selectedTab = 0;
+  bool _isLaunchingCall = false;
+
+  String get _number => _numberController.text.trim();
+
+  void _appendDigit(String digit) {
+    _numberController.text += digit;
+    _numberController.selection = TextSelection.collapsed(
+      offset: _numberController.text.length,
+    );
+    setState(() {});
+  }
+
+  void _removeDigit() {
+    final value = _numberController.text;
+    if (value.isEmpty) return;
+    _numberController.text = value.substring(0, value.length - 1);
+    _numberController.selection = TextSelection.collapsed(
+      offset: _numberController.text.length,
+    );
+    setState(() {});
+  }
+
+  Future<void> _startCall() async {
+    if (_number.isEmpty || _isLaunchingCall) return;
+    setState(() => _isLaunchingCall = true);
+    try {
+      final launched = await launchUrl(
+        Uri(scheme: 'tel', path: _number),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        _showMessage('Android could not open a dialer for this number.');
+      }
+    } catch (_) {
+      if (mounted) _showMessage('Unable to open the phone dialer.');
+    } finally {
+      if (mounted) setState(() => _isLaunchingCall = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  void dispose() {
+    _numberController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: _green,
+          brightness: Brightness.light,
+          surface: const Color(0xFFF8FAF8),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFF8FAF8),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF8FAF8),
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+        ),
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          titleSpacing: 20,
+          title: const Row(
+            children: [
+              Icon(Icons.call_rounded, color: _green),
+              SizedBox(width: 10),
+              Text('CallMind', style: TextStyle(fontWeight: FontWeight.w700)),
+            ],
+          ),
+          actions: [
+            IconButton(
+              tooltip: 'Open AI recordings and notes',
+              onPressed: () => setState(() => _selectedTab = 3),
+              icon: const Icon(Icons.auto_awesome_outlined),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(
+          child: IndexedStack(
+            index: _selectedTab,
+            children: [
+              _buildKeypad(),
+              _buildEmptyState(
+                icon: Icons.history_rounded,
+                title: 'Recent calls',
+                message: 'Your call history will appear here when Android Telecom is connected.',
+              ),
+              _buildEmptyState(
+                icon: Icons.people_outline_rounded,
+                title: 'Contacts',
+                message: 'Your contacts will appear here after contact access is integrated.',
+              ),
+              widget.libraryBuilder(context),
+            ],
+          ),
+        ),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: _selectedTab,
+          onDestinationSelected: (index) => setState(() => _selectedTab = index),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.dialpad_rounded),
+              label: 'Keypad',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.history_rounded),
+              label: 'Recents',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.contacts_outlined),
+              label: 'Contacts',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.auto_awesome_outlined),
+              label: 'AI Notes',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKeypad() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight - 32),
+            child: Column(
+              children: [
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Keypad',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 54,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _numberController,
+                          keyboardType: TextInputType.phone,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 27,
+                            letterSpacing: 1.2,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          decoration: const InputDecoration(
+                            hintText: 'Enter number',
+                            border: InputBorder.none,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Delete last digit',
+                        onPressed: _number.isEmpty ? null : _removeDigit,
+                        icon: const Icon(Icons.backspace_outlined),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(height: 18),
+                const SizedBox(height: 8),
+                ...List.generate(4, (row) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: List.generate(3, (column) {
+                        if (row == 3 && column == 0) {
+                          return _specialKey('*', onTap: () => _appendDigit('*'));
+                        }
+                        if (row == 3 && column == 2) {
+                          return _specialKey('#', onTap: () => _appendDigit('#'));
+                        }
+                        if (row == 3) {
+                          return _numberKey('0', '');
+                        }
+                        final digit = _digits[row * 3 + column];
+                        return _numberKey(digit, _letters[digit] ?? '');
+                      }),
+                    ),
+                  );
+                }),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: 68,
+                  height: 68,
+                  child: FilledButton(
+                    onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _green,
+                      foregroundColor: Colors.white,
+                      shape: const CircleBorder(),
+                      padding: EdgeInsets.zero,
+                    ),
+                    child: _isLaunchingCall
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.call_rounded, size: 29),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  'Calls are handed to Android’s active phone app.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Colors.black54,
+                      ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _numberKey(String digit, String letters) {
+    return SizedBox(
+      width: 82,
+      height: 70,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => _appendDigit(digit),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
+              if (letters.isNotEmpty)
+                Text(
+                  letters,
+                  style: const TextStyle(
+                    fontSize: 9,
+                    letterSpacing: 1.1,
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _specialKey(String digit, {required VoidCallback onTap}) {
+    return SizedBox(
+      width: 82,
+      height: 70,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Center(
+            child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState({
+    required IconData icon,
+    required String title,
+    required String message,
+  }) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: _green),
+            const SizedBox(height: 16),
+            Text(title, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.black54)),
+          ],
+        ),
+      ),
+    );
+  }
+}
