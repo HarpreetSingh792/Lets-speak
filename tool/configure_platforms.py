@@ -21,7 +21,7 @@ if manifest.exists():
             <intent-filter><action android:name="android.intent.action.DIAL" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
             <intent-filter><action android:name="android.intent.action.DIAL" /><category android:name="android.intent.category.DEFAULT" /><data android:scheme="tel" /></intent-filter>
         </activity>
-        <service android:name=".telecom.CallMindInCallService" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
+        <activity android:name=".telecom.CallControlActivity" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:launchMode="singleTop" />\n        <service android:name=".telecom.CallMindInCallService" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="false" />
             <intent-filter><action android:name="android.telecom.InCallService" /></intent-filter>
