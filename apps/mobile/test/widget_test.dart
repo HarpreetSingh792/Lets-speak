@@ -13,7 +13,9 @@ void main() {
     expect(find.text('Enter number'), findsOneWidget);
 
     await tester.tap(find.text('AI Notes'));
-    await tester.pumpAndSettle();
+    // Recents and Contacts keep indeterminate loading indicators alive in the IndexedStack.
+    // pumpAndSettle waits forever for those animations; advance the tab transition instead.
+    await tester.pump(const Duration(milliseconds: 400));
 
     expect(find.text('Your conversations.\nYour private memory.'), findsOneWidget);
     expect(find.text('New recording'), findsOneWidget);
@@ -23,7 +25,7 @@ void main() {
     final audioList = find.byType(ListView);
     expect(audioList, findsOneWidget);
     await tester.drag(audioList, const Offset(0, -500));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Import audio'), findsOneWidget);
   });
 
