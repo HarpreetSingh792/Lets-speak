@@ -38,7 +38,7 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         captureDialIntent(intent)
-        initialDialNumber?.let { number -> events?.success(mapOf("event" to "dialIntent", "number" to number)) }
+        initialDialNumber?.let { number ->\n            events?.success(mapOf("event" to "dialIntent", "number" to number))\n            initialDialNumber = null\n        }
     }
 
     private fun isDefaultDialer(): Boolean {
