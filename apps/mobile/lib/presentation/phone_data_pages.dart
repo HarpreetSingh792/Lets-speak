@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -57,27 +55,12 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
   static const _green = Color(0xFF42D392);
   late Future<List<Map<String, dynamic>>> _items;
   String _query = '';
-  StreamSubscription<dynamic>? _callLogEvents;
-  Timer? _refreshDebounce;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _items = _load();
-    {
-      _callLogEvents = const EventChannel('callmind/telecom_events')
-          .receiveBroadcastStream()
-          .listen((event) {
-        if ((widget.isRecentCalls && event is Map && event['event'] == 'callLogChanged') ||
-            (!widget.isRecentCalls && event is Map && event['event'] == 'contactsChanged')) {
-          _refreshDebounce?.cancel();
-          _refreshDebounce = Timer(const Duration(milliseconds: 450), () {
-            if (mounted) _refresh();
-          });
-        }
-      }, onError: (Object _) {});
-    }
   }
 
   @override
@@ -88,8 +71,6 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _refreshDebounce?.cancel();
-    _callLogEvents?.cancel();
     super.dispose();
   }
 
