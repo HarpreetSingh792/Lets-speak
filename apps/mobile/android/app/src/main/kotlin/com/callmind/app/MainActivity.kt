@@ -20,10 +20,24 @@ class MainActivity : FlutterActivity() {
 
     private var roleResult: MethodChannel.Result? = null
     private var dataPermissionResult: MethodChannel.Result? = null
+    private var initialDialNumber: String? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        captureDialIntent(intent)
         maybeRequestDefaultDialerOnFirstLaunch()
+    }
+
+    private fun captureDialIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_DIAL || intent?.action == Intent.ACTION_VIEW) {
+            initialDialNumber = intent.data?.schemeSpecificPart
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDialIntent(intent)
     }
 
     private fun isDefaultDialer(): Boolean {
@@ -105,6 +119,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isDefaultDialer" -> result.success(isDefaultDialer())
+                "getInitialDialNumber" -> { result.success(initialDialNumber); initialDialNumber = null }
                 "requestDefaultDialer" -> launchDialerRoleRequest(result)
                 "requestDataPermissions" -> {
                     if (Build.VERSION.SDK_INT < 23) result.success(mapOf("contacts" to true, "callLog" to true))
