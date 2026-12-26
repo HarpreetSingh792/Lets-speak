@@ -247,17 +247,22 @@ class _AudioHomePageState extends State<AudioHomePage> {
 
   Future<void> _playEntry(AudioEntry entry) async {
     try {
-      if (_activeEntryId == entry.id && _player.playing) {
+      final isCurrentEntry = _activeEntryId == entry.id;
+      if (isCurrentEntry && _player.playing) {
         await _player.pause();
-        if (mounted) setState(() {});
         return;
       }
-      if (_activeEntryId != entry.id) {
+
+      if (!isCurrentEntry) {
         await _player.setFilePath(entry.path);
-        _activeEntryId = entry.id;
+        if (mounted) setState(() => _activeEntryId = entry.id);
+      } else if (_player.processingState == ProcessingState.completed) {
+        // A completed player stays at the end until explicitly repositioned.
+        await _player.seek(Duration.zero);
       }
+
+      // play() completes only when playback ends, so don't await it here.
       unawaited(_player.play());
-      if (mounted) setState(() {});
     } catch (error) {
       _showMessage('Could not play this audio file: $error');
     }
@@ -533,14 +538,23 @@ class _AudioHomePageState extends State<AudioHomePage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
-              tooltip: 'Play or pause',
-              onPressed: () => _playEntry(entry),
-              icon: Icon(
-                isActive && _player.playing ? Icons.pause_circle : Icons.play_circle,
-                color: const Color(0xFFB8ADFF),
-                size: 30,
-              ),
+            StreamBuilder<PlayerState>(
+              stream: _player.playerStateStream,
+              builder: (context, snapshot) {
+                final playerState = snapshot.data;
+                final isPlaying = isActive &&
+                    (playerState?.playing ?? false) &&
+                    playerState?.processingState != ProcessingState.completed;
+                return IconButton(
+                  tooltip: isPlaying ? 'Pause' : 'Play from start or resume',
+                  onPressed: () => _playEntry(entry),
+                  icon: Icon(
+                    isPlaying ? Icons.pause_circle : Icons.play_circle,
+                    color: const Color(0xFFB8ADFF),
+                    size: 30,
+                  ),
+                );
+              },
             ),
             PopupMenuButton<String>(
               onSelected: (value) {
