@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show ListView;
+import 'package:flutter/widgets.dart' show EditableText, ListView;\nimport 'package:flutter/services.dart' show TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
 
