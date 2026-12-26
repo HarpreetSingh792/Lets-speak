@@ -8,10 +8,10 @@ manifest = root / "android/app/src/main/AndroidManifest.xml"
 if manifest.exists():
     content = manifest.read_text()
     for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG"):
-        value = f'    <uses-permission android:name="android.permission.{permission}" />\\n'
+        value = f'    <uses-permission android:name="android.permission.{permission}" />\n'
         if f"android.permission.{permission}" not in content:
             content = content.replace("<application", value + "    <application", 1)
-    content = re.sub(r'        <activity\\s+android:name="[^"]*MainActivity".*?</activity>\\s*', "", content, flags=re.S)
+    content = re.sub(r'        <activity\s+android:name="[^"]*MainActivity".*?</activity>\s*', "", content, flags=re.S)
     activity = """        <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop"
             android:theme="@style/LaunchTheme"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -28,14 +28,14 @@ if manifest.exists():
         </service>
 """
     pos = content.find(">", content.find("<application")) + 1
-    content = content[:pos] + "\\n" + activity + content[pos:]
+    content = content[:pos] + "\n" + activity + content[pos:]
     manifest.write_text(content)
 
 gradle = root / "android/app/build.gradle.kts"
 if gradle.exists():
     content = gradle.read_text()
-    content = re.sub(r'namespace\\s*=\\s*"[^"]+"', 'namespace = "com.callmind.app"', content)
-    content = re.sub(r'applicationId\\s*=\\s*"[^"]+"', 'applicationId = "com.callmind.app"', content)
+    content = re.sub(r'namespace\s*=\s*"[^"]+"', 'namespace = "com.callmind.app"', content)
+    content = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.callmind.app"', content)
     content = content.replace("minSdk = flutter.minSdkVersion", "minSdk = 23")
     gradle.write_text(content)
 
@@ -43,6 +43,6 @@ plist = root / "ios/Runner/Info.plist"
 if plist.exists():
     content = plist.read_text()
     if "NSMicrophoneUsageDescription" not in content:
-        content = content.replace("</dict>", "    <key>NSMicrophoneUsageDescription</key>\\n    <string>CallMind uses the microphone only when you start an in-app recording.</string>\\n</dict>", 1)
+        content = content.replace("</dict>", "    <key>NSMicrophoneUsageDescription</key>\n    <string>CallMind uses the microphone only when you start an in-app recording.</string>\n</dict>", 1)
         plist.write_text(content)
 print("CallMind platform declarations configured.")
