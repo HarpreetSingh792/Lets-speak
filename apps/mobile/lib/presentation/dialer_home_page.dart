@@ -350,7 +350,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   Widget _buildKeypad() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final rowHeight = (constraints.maxHeight * 0.105).clamp(62.0, 88.0);
         return Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Column(
