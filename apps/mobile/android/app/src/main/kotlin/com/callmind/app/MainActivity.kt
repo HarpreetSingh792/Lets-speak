@@ -185,11 +185,10 @@ class MainActivity : FlutterActivity() {
                 }
                 "createContact" -> {
                     val number = call.argument<String>("number").orEmpty()
-                    if (number.isBlank()) result.error("INVALID_NUMBER", "A phone number is required.", null)
-                    else try {
+                    try {
                         val intent = Intent(Intent.ACTION_INSERT).apply {
                             type = ContactsContract.Contacts.CONTENT_TYPE
-                            putExtra(ContactsContract.Intents.Insert.PHONE, number)
+                            if (number.isNotBlank()) putExtra(ContactsContract.Intents.Insert.PHONE, number)
                         }
                         startActivity(intent)
                         result.success(true)
@@ -270,6 +269,22 @@ class MainActivity : FlutterActivity() {
                     try { result.success(PhoneDataProvider(this).recentCalls()) }
                     catch (e: SecurityException) { result.error("CALL_LOG_PERMISSION", e.message, null) }
                     catch (e: Exception) { result.error("CALL_LOG_READ_FAILED", e.message, null) }
+                }
+                "placeVideoCall" -> {
+                    val number = call.argument<String>("number")
+                    if (number.isNullOrBlank()) result.error("INVALID_NUMBER", "A number is required.", null)
+                    else try {
+                        val extras = android.os.Bundle().apply {
+                            putInt(TelecomManager.EXTRA_START_CALL_WITH_VIDEO_STATE, android.telecom.VideoProfile.STATE_BIDIRECTIONAL)
+                        }
+                        (getSystemService(Context.TELECOM_SERVICE) as TelecomManager)
+                            .placeCall(Uri.fromParts("tel", number, null), extras)
+                        result.success(true)
+                    } catch (e: SecurityException) {
+                        result.error("CALL_PERMISSION", "Call permission is required.", null)
+                    } catch (e: Exception) {
+                        result.error("VIDEO_CALL_UNAVAILABLE", e.message ?: "Video calling is unavailable for this number or SIM.", null)
+                    }
                 }
                 "placeCall" -> {
                     val number = call.argument<String>("number")
