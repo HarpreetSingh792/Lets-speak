@@ -321,7 +321,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
               // Fixed-height suggestions sit above the number and never
               // push the keypad off-screen when several contacts match.
               SizedBox(
-                height: 104,
+                height: _matchingContacts.isEmpty ? 0 : 96,
                 width: double.infinity,
                 child: _matchingContacts.isEmpty
                     ? const SizedBox.shrink()
@@ -334,7 +334,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                           final name = (contact['name'] ?? '').toString();
                           final number = (contact['number'] ?? '').toString();
                           return SizedBox(
-                            height: 32,
+                            height: 30,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
                               onTap: () => _selectNumber(number),
