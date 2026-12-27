@@ -30,7 +30,7 @@ void main() {
     test('matches any part of a phone number ignoring formatting and country code', () {
       final results = DialerContactMatcher.search(
         contacts: contacts,
-        query: '91 80542-57',
+        query: '+91 80542-57',
       );
       expect(results.map((row) => row['name']), contains('Mom'));
     });
