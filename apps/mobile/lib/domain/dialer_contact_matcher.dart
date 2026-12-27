@@ -10,8 +10,14 @@ class DialerContactMatcher {
     'w': '9', 'x': '9', 'y': '9', 'z': '9',
   };
 
+  final List<Map<String, dynamic>> _indexedContacts;
+
+  /// Builds the search index once when the device contact list is loaded.
+  DialerContactMatcher(Iterable<Map<String, dynamic>> contacts)
+      : _indexedContacts = contacts.map(_indexContact).toList(growable: false);
+
   static String normalizePhone(String value) {
-    var digits = value.replaceAll(RegExp(r'\D'), '');
+    var digits = value.replaceAll(RegExp(r'\\D'), '');
     // Treat +91 and 0-prefixed Indian numbers as the same national number.
     if ((value.trim().startsWith('+91') && digits.length >= 3) ||
         (digits.length == 12 && digits.startsWith('91'))) {
@@ -28,26 +34,56 @@ class DialerContactMatcher {
     }).join();
   }
 
+  static Map<String, dynamic> _indexContact(Map<String, dynamic> contact) {
+    final number = (contact['number'] ?? '').toString();
+    final name = (contact['name'] ?? '').toString();
+    return {
+      ...contact,
+      '_normalizedNumber': normalizePhone(number),
+      '_normalizedName': name.toLowerCase(),
+      '_t9Name': toT9(name),
+    };
+  }
+
+  List<Map<String, dynamic>> findMatches({
+    required String query,
+    int limit = 3,
+  }) {
+    return _searchIndexed(_indexedContacts, query: query, limit: limit);
+  }
+
+  /// Convenience entry point for tests and one-off searches.
   static List<Map<String, dynamic>> search({
     required List<Map<String, dynamic>> contacts,
     required String query,
     int limit = 3,
   }) {
+    return _searchIndexed(
+      contacts.map(_indexContact).toList(growable: false),
+      query: query,
+      limit: limit,
+    );
+  }
+
+  static List<Map<String, dynamic>> _searchIndexed(
+    List<Map<String, dynamic>> contacts, {
+    required String query,
+    required int limit,
+  }) {
     final trimmed = query.trim();
-    if (trimmed.isEmpty) return const [];
+    if (trimmed.isEmpty || limit <= 0) return const [];
 
     final queryDigits = normalizePhone(trimmed);
     final queryLetters = trimmed.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-    final digitQuery = trimmed.replaceAll(RegExp(r'\D'), '');
+    final digitQuery = trimmed.replaceAll(RegExp(r'\\D'), '');
     final results = <Map<String, dynamic>>[];
     final seenNumbers = <String>{};
 
     for (final contact in contacts) {
-      final name = (contact['name'] ?? '').toString();
-      final number = (contact['number'] ?? '').toString();
-      final normalizedNumber = normalizePhone(number);
-      final normalizedName = name.toLowerCase();
-      final t9Name = toT9(name);
+      final normalizedNumber = (contact['_normalizedNumber'] ?? '').toString();
+      final normalizedName = (contact['_normalizedName'] ?? '').toString();
+      final t9Name = (contact['_t9Name'] ?? '').toString();
+
       final phoneMatch = queryDigits.length >= 2 &&
           normalizedNumber.contains(queryDigits);
       final nameMatch = queryLetters.isNotEmpty &&
@@ -67,7 +103,6 @@ class DialerContactMatcher {
       results.add({
         ...contact,
         '_prefixMatch': prefixMatch,
-        '_normalizedNumber': normalizedNumber,
       });
     }
 
