@@ -52,9 +52,29 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Tap to delete. Hold to clear all.'));
+    await tester.tap(find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
+  });
+
+  testWidgets('holding backspace clears the entire dial field', (tester) async {
+    await tester.pumpWidget(const CallMindApp());
+
+    await tester.tap(find.text('8').first);
+    await tester.tap(find.text('0').first);
+    await tester.tap(find.text('5').first);
+    await tester.pump();
+
+    await tester.longPress(
+      find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'),
+    );
+    await tester.pump();
+
+    expect(find.text('805'), findsNothing);
+    expect(
+      find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'),
+      findsNothing,
+    );
   });
 }
