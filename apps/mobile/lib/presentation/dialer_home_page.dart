@@ -485,7 +485,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                       child: Semantics(
                                         button: true,
                                         label: 'Delete one digit. Hold to clear the entire number.',
-                                        child: Icon(
+                                        child: const Icon(
                                           Icons.backspace_outlined,
                                           color: Colors.white70,
                                           size: 22,
