@@ -51,7 +51,7 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Delete at cursor'));
+    await tester.tap(find.byTooltip('Tap to delete. Hold to clear all.'));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
