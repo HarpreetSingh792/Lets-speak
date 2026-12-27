@@ -41,6 +41,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _showAllSuggestions = false;
   bool _showStarredOnly = false;
   bool _permissionsRequestedThisSession = false;
+  bool _contactsPermissionGranted = false;
 
   @override
   void initState() {
@@ -92,6 +93,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   Future<void> _requestPhoneDataPermissions() async {
     try {
       final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
+      if (mounted) setState(() => _contactsPermissionGranted = permissions?['contacts'] == true);
       if (permissions?['contacts'] == true) await _loadDeviceContacts();
       if (permissions?['callLog'] == true) await _loadCallStats();
     } on PlatformException catch (error) {
@@ -153,6 +155,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       final rows = await _telecom.invokeListMethod<dynamic>('getContacts') ?? [];
       if (!mounted) return;
       setState(() {
+        _contactsPermissionGranted = true;
         _deviceContacts = rows.whereType<Map>().map((row) {
           final contact = Map<String, dynamic>.from(row);
           final key = DialerContactMatcher.normalizePhone((contact['number'] ?? '').toString());
@@ -167,6 +170,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       _loadSuggestedPhotos();
     } catch (_) {
       // The keypad remains fully usable when Contacts permission is denied.
+      if (mounted) setState(() => _contactsPermissionGranted = false);
     }
   }
 
@@ -250,14 +254,25 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
         : _number.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
     if (query.isEmpty) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
     if (phoneNumber) {
+      final rawDigits = value.replaceAll(RegExp(r'\D'), '');
       final digits = DialerContactMatcher.normalizePhone(value);
       final index = digits.indexOf(query);
       if (index < 0) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+      final skippedPrefix = value.trim().startsWith('+91') ||
+              (rawDigits.length == 12 && rawDigits.startsWith('91')) ||
+              (rawDigits.length == 11 && rawDigits.startsWith('0'))
+          ? 1
+          : 0;
+      final prefixDigits = value.trim().startsWith('+91') ||
+              (rawDigits.length == 12 && rawDigits.startsWith('91'))
+          ? 2
+          : skippedPrefix;
+      final matchStart = index + prefixDigits;
       var digitIndex = 0;
       final spans = <TextSpan>[];
       for (final char in value.split('')) {
         if (RegExp(r'\d').hasMatch(char)) {
-          final matched = digitIndex >= index && digitIndex < index + query.length;
+          final matched = digitIndex >= matchStart && digitIndex < matchStart + query.length;
           spans.add(TextSpan(text: char, style: TextStyle(color: matched ? const Color(0xFF20C879) : Colors.white60)));
           digitIndex++;
         } else {
@@ -561,11 +576,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   Widget _buildKeypad() {
     final suggestions = _matchingContacts;
     final totalMatches = _allMatchingContacts.length;
+    final showNewContact = _contactsPermissionGranted &&
+        _number.replaceAll(RegExp(r'\D'), '').length >= 2 && suggestions.isEmpty;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final suggestionHeight = suggestions.isEmpty
+        final suggestionHeight = suggestions.isEmpty && !showNewContact
             ? 0.0
-            : (_showAllSuggestions ? 190.0 : suggestions.length * 50.0 + (totalMatches > 3 ? 30.0 : 0.0));
+            : (showNewContact ? 50.0 : (_showAllSuggestions ? 190.0 : suggestions.length * 50.0 + (totalMatches > 3 ? 30.0 : 0.0)));
         return Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
           child: Column(
@@ -577,7 +594,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (suggestions.isNotEmpty)
+                      if (suggestions.isNotEmpty || showNewContact)
                         SizedBox(
                           height: suggestionHeight,
                           width: double.infinity,
@@ -586,9 +603,35 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                               Expanded(
                                 child: ListView.separated(
                                   padding: EdgeInsets.zero,
-                                  itemCount: suggestions.length,
+                                  itemCount: suggestions.length + (showNewContact ? 1 : 0),
                                   separatorBuilder: (_, __) => const SizedBox(height: 2),
                                   itemBuilder: (context, index) {
+                                    if (index >= suggestions.length) {
+                                      return SizedBox(
+                                        height: 48,
+                                        child: InkWell(
+                                          onTap: _saveNumberAsContact,
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                                            child: Row(
+                                              children: [
+                                                const CircleAvatar(
+                                                  radius: 18,
+                                                  backgroundColor: Color(0xFF242424),
+                                                  child: Icon(Icons.person_outline, color: Colors.white70, size: 20),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                const Expanded(
+                                                  child: Text('Save as new contact', style: TextStyle(color: Colors.white, fontSize: 14)),
+                                                ),
+                                                Text(_number, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
                                     final contact = suggestions[index];
                                     final id = (contact['id'] ?? '').toString();
                                     final name = (contact['name'] ?? '').toString();
