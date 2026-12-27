@@ -40,6 +40,7 @@ class DialerContactMatcher {
     final queryLetters = trimmed.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
     final digitQuery = trimmed.replaceAll(RegExp(r'\D'), '');
     final results = <Map<String, dynamic>>[];
+    final seenNumbers = <String>{};
 
     for (final contact in contacts) {
       final name = (contact['name'] ?? '').toString();
@@ -55,6 +56,7 @@ class DialerContactMatcher {
           t9Name.contains(digitQuery);
 
       if (!phoneMatch && !nameMatch && !t9Match) continue;
+      if (normalizedNumber.isNotEmpty && !seenNumbers.add(normalizedNumber)) continue;
 
       final prefixMatch = (queryDigits.length >= 2 &&
               normalizedNumber.startsWith(queryDigits)) ||
