@@ -284,18 +284,21 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                 icon: const Icon(Icons.search, size: 29),
               ),
             if (_selectedTab != 3)
+              IconButton(
+                tooltip: 'AI Notes',
+                onPressed: () => setState(() => _selectedTab = 3),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 25),
+              ),
+            if (_selectedTab != 3)
               PopupMenuButton<int>(
                 tooltip: 'More options',
                 icon: const Icon(Icons.more_vert, size: 27),
                 onSelected: (value) {
-                  if (value == 1) {
-                    setState(() => _selectedTab = 3);
-                  } else if (value == 2) {
+                  if (value == 2) {
                     _requestDialerRole();
                   }
                 },
                 itemBuilder: (context) => [
-                  const PopupMenuItem(value: 1, child: Text('AI Notes')),
                   if (!_isDefaultDialer)
                     const PopupMenuItem(value: 2, child: Text('Set as default phone app')),
                 ],
