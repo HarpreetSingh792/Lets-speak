@@ -238,14 +238,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     return Theme(
       data: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF42D392),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF111817),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: Colors.black,
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF16A765),
+          surface: Colors.black,
         ),
-        scaffoldBackgroundColor: const Color(0xFF0D1112),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0D1112),
+          backgroundColor: Colors.black,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
@@ -253,26 +253,58 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       ),
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: 20,
-          title: const Row(
-            children: [
-              Icon(Icons.call_rounded, color: _green),
-              SizedBox(width: 10),
-              Text('CallMind', style: TextStyle(fontWeight: FontWeight.w700)),
-            ],
-          ),
+          automaticallyImplyLeading: false,
+          toolbarHeight: 56,
+          title: _selectedTab == 3
+              ? const Text('AI Notes', style: TextStyle(fontWeight: FontWeight.w600))
+              : null,
+          leading: _selectedTab == 3
+              ? IconButton(
+                  tooltip: 'Back to phone',
+                  onPressed: () => setState(() => _selectedTab = 0),
+                  icon: const Icon(Icons.arrow_back),
+                )
+              : null,
           actions: [
-            if (_selectedTab == 2) IconButton(tooltip: 'Create contact', onPressed: _createContact, icon: const Icon(Icons.person_add_alt_1)),
-            if (!_isDefaultDialer) TextButton(onPressed: _requestDialerRole, child: const Text('Set default')),
-            IconButton(
-              tooltip: 'Open AI recordings and notes',
-              onPressed: () => setState(() => _selectedTab = 3),
-              icon: const Icon(Icons.auto_awesome_outlined),
-            ),
-            const SizedBox(width: 8),
+            if (_selectedTab == 0 && _number.isNotEmpty)
+              IconButton(
+                tooltip: 'Add number to contacts',
+                onPressed: _saveNumberAsContact,
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+              ),
+            if (_selectedTab == 2)
+              IconButton(
+                tooltip: 'Create contact',
+                onPressed: _createContact,
+                icon: const Icon(Icons.person_add_alt_1_outlined),
+              ),
+            if (_selectedTab != 3)
+              IconButton(
+                tooltip: 'Search contacts',
+                onPressed: () => setState(() => _selectedTab = 2),
+                icon: const Icon(Icons.search, size: 29),
+              ),
+            if (_selectedTab != 3)
+              PopupMenuButton<int>(
+                icon: const Icon(Icons.more_vert, size: 27),
+                onSelected: (value) {
+                  if (value == 1) {
+                    setState(() => _selectedTab = 3);
+                  } else if (value == 2) {
+                    _requestDialerRole();
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(value: 1, child: Text('AI Notes')),
+                  if (!_isDefaultDialer)
+                    const PopupMenuItem(value: 2, child: Text('Set as default phone app')),
+                ],
+              ),
+            const SizedBox(width: 4),
           ],
         ),
         body: SafeArea(
+          top: false,
           child: IndexedStack(
             index: _selectedTab,
             children: [
@@ -283,255 +315,244 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             ],
           ),
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: (index) => setState(() => _selectedTab = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.dialpad_rounded),
-              label: 'Dial',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_rounded),
-              label: 'Recents',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.contacts_outlined),
-              label: 'Contacts',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              label: 'AI Notes',
-            ),
-          ],
-        ),
+        bottomNavigationBar: _selectedTab == 3
+            ? null
+            : NavigationBar(
+                height: 76,
+                backgroundColor: Colors.black,
+                surfaceTintColor: Colors.transparent,
+                indicatorColor: Colors.transparent,
+                elevation: 0,
+                selectedIndex: _selectedTab,
+                onDestinationSelected: (index) => setState(() => _selectedTab = index),
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.dialpad_rounded, size: 25),
+                    selectedIcon: Icon(Icons.dialpad_rounded, size: 25),
+                    label: 'Keypad',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.call_outgoing_rounded, size: 25),
+                    selectedIcon: Icon(Icons.call_outgoing_rounded, size: 25),
+                    label: 'Recents',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded, size: 27),
+                    selectedIcon: Icon(Icons.person_outline_rounded, size: 27),
+                    label: 'Contacts',
+                  ),
+                ],
+              ),
       ),
     );
   }
 
   Widget _buildKeypad() {
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight - 38),
+      builder: (context, constraints) {
+        final rowHeight = (constraints.maxHeight * 0.105).clamp(62.0, 88.0);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
           child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Fixed-height suggestions sit above the number and never
-              // push the keypad off-screen when several contacts match.
-              SizedBox(
-                height: _matchingContacts.isEmpty ? 0 : 96,
-                width: double.infinity,
-                child: _matchingContacts.isEmpty
-                    ? const SizedBox.shrink()
-                    : ListView.separated(
-                        padding: EdgeInsets.zero,
-                        itemCount: _matchingContacts.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 2),
-                        itemBuilder: (context, index) {
-                          final contact = _matchingContacts[index];
-                          final name = (contact['name'] ?? '').toString();
-                          final number = (contact['number'] ?? '').toString();
-                          return SizedBox(
-                            height: 30,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(10),
-                              onTap: () => _selectNumber(number),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.person_outline_rounded,
-                                      size: 18, color: _green),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      name.isEmpty ? number : name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
+              Expanded(
+                flex: 5,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_matchingContacts.isNotEmpty)
+                        SizedBox(
+                          height: 76,
+                          width: double.infinity,
+                          child: ListView.separated(
+                            padding: EdgeInsets.zero,
+                            itemCount: _matchingContacts.length,
+                            separatorBuilder: (_, __) => const SizedBox(height: 1),
+                            itemBuilder: (context, index) {
+                              final contact = _matchingContacts[index];
+                              final name = (contact['name'] ?? '').toString();
+                              final number = (contact['number'] ?? '').toString();
+                              return SizedBox(
+                                height: 24,
+                                child: InkWell(
+                                  onTap: () => _selectNumber(number),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          name.isEmpty ? number : name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
                                       ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Flexible(
-                                    child: Text(
-                                      number,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.end,
-                                      style: const TextStyle(
-                                        color: Colors.white54,
-                                        fontSize: 12,
+                                      const SizedBox(width: 12),
+                                      Flexible(
+                                        child: Text(
+                                          number,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white54,
+                                            fontSize: 13,
+                                          ),
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-              SizedBox(
-                height: 58,
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _numberController,
-                        keyboardType: TextInputType.phone,
-                        textAlign: TextAlign.center,
-                        textAlignVertical: TextAlignVertical.center,
-                        maxLines: 1,
-                        style: const TextStyle(
-                          fontSize: 29,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                        decoration: const InputDecoration(
-                          hintText: 'Enter number',
-                          hintStyle: TextStyle(color: Colors.white38, fontSize: 22),
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          isCollapsed: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 42,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _number.isEmpty ? null : _removeDigit,
-                        onLongPress: _number.isEmpty ? null : _clearNumber,
-                        child: Tooltip(
-                          message: 'Tap to delete. Hold to clear all.',
-                          child: Icon(
-                            Icons.backspace_outlined,
-                            color: _number.isEmpty ? Colors.white24 : Colors.white70,
+                                ),
+                              );
+                            },
                           ),
                         ),
+                      SizedBox(
+                        height: 54,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 38),
+                            Expanded(
+                              child: TextField(
+                                controller: _numberController,
+                                keyboardType: TextInputType.phone,
+                                textAlign: TextAlign.center,
+                                textAlignVertical: TextAlignVertical.center,
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  fontSize: 30,
+                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w400,
+                                  color: Colors.white,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText: '',
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  isCollapsed: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                                onChanged: (_) => setState(() {}),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 38,
+                              child: _number.isEmpty
+                                  ? const SizedBox.shrink()
+                                  : GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: _removeDigit,
+                                      onLongPress: _clearNumber,
+                                      child: const Tooltip(
+                                        message: 'Tap to delete. Hold to clear all.',
+                                        child: Icon(Icons.backspace_outlined,
+                                            color: Colors.white70, size: 22),
+                                      ),
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (_number.isNotEmpty && _matchingContacts.isEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: SizedBox(
-                    height: 34,
-                    child: TextButton.icon(
-                      onPressed: _saveNumberAsContact,
-                      icon: const Icon(Icons.person_add_alt_1, size: 17),
-                      label: const Text('Create contact'),
-                    ),
+                    ],
                   ),
                 ),
-              const SizedBox(height: 22),
-              ...List.generate(4, (row) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: List.generate(3, (column) {
-                    if (row == 3 && column == 0) return _specialKey('*', onTap: () => _appendDigit('*'));
-                    if (row == 3 && column == 2) return _specialKey('#', onTap: () => _appendDigit('#'));
-                    if (row == 3) return _numberKey('0', '+');
-                    final digit = _digits[row * 3 + column];
-                    return _numberKey(digit, _letters[digit] ?? '');
+              ),
+              Expanded(
+                flex: 5,
+                child: Column(
+                  children: List.generate(4, (row) {
+                    return Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: List.generate(3, (column) {
+                          if (row == 3 && column == 0) {
+                            return _numberKey('*', '');
+                          }
+                          if (row == 3 && column == 2) {
+                            return _numberKey('#', '');
+                          }
+                          final digit = row == 3 ? '0' : _digits[row * 3 + column];
+                          final letters = row == 3 ? '+' : (_letters[digit] ?? '');
+                          return _numberKey(digit, letters);
+                        }),
+                      ),
+                    );
                   }),
                 ),
-              )),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: 72,
-                height: 72,
-                child: FilledButton(
-                  onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _green,
-                    foregroundColor: const Color(0xFF06130D),
-                    shape: const CircleBorder(),
-                    padding: EdgeInsets.zero,
-                    elevation: 8,
-                    shadowColor: _green.withValues(alpha: 0.32),
-                  ),
-                  child: _isLaunchingCall
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.call_rounded, size: 30),
-                ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                _isDefaultDialer ? 'CallMind phone' : 'Set CallMind as your default phone app to place SIM calls.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54),
-                textAlign: TextAlign.center,
+              SizedBox(
+                height: 92,
+                child: Center(
+                  child: SizedBox(
+                    width: 70,
+                    height: 70,
+                    child: FilledButton(
+                      onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF12A765),
+                        disabledBackgroundColor: const Color(0xFF12A765),
+                        foregroundColor: Colors.white,
+                        shape: const CircleBorder(),
+                        padding: EdgeInsets.zero,
+                        elevation: 0,
+                      ),
+                      child: _isLaunchingCall
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                            )
+                          : const Icon(Icons.call_rounded, size: 34),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
   Widget _numberKey(String digit, String letters) {
-    return SizedBox(
-      width: 82,
-      height: 72,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: Ink(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF263632), Color(0xFF141D1B)],
-            ),
-            border: Border.all(color: const Color(0x5542D392)),
-            boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 5))],
-          ),
+    return Expanded(
+      child: Center(
+        child: SizedBox(
+          width: 76,
+          height: 76,
           child: InkWell(
             customBorder: const CircleBorder(),
             onTap: () => _appendDigit(digit),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
+                Text(
+                  digit,
+                  style: const TextStyle(
+                    fontSize: 43,
+                    height: 1.05,
+                    fontWeight: FontWeight.w300,
+                    color: Colors.white,
+                  ),
+                ),
                 if (letters.isNotEmpty)
-                  Text(letters, style: const TextStyle(fontSize: 9, letterSpacing: 1.1, color: Colors.white54, fontWeight: FontWeight.w600)),
+                  Text(
+                    letters,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      height: 1.1,
+                      letterSpacing: 0.7,
+                      color: Colors.white60,
+                    ),
+                  ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _specialKey(String digit, {required VoidCallback onTap}) {
-    return SizedBox(
-      width: 82,
-      height: 72,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: Ink(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF1B2926),
-            border: Border.all(color: const Color(0x5542D392)),
-          ),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Center(child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white))),
           ),
         ),
       ),
