@@ -23,17 +23,17 @@ class CallMindApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF8B7CFF),
+          seedColor: const Color(0xFF42D392),
           brightness: Brightness.dark,
         ),
-        scaffoldBackgroundColor: const Color(0xFF10111A),
+        scaffoldBackgroundColor: const Color(0xFF0D1112),
         useMaterial3: true,
         cardTheme: CardThemeData(
-          color: const Color(0xFF1A1C29),
+          color: const Color(0xFF17201F),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(22),
-            side: const BorderSide(color: Color(0xFF2B2D3D)),
+            side: const BorderSide(color: Color(0xFF334C42)),
           ),
         ),
       ),
@@ -326,7 +326,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
       appBar: AppBar(
         title: const Row(
           children: [
-            Icon(Icons.graphic_eq_rounded, color: Color(0xFFB8ADFF)),
+            Icon(Icons.graphic_eq_rounded, color: Color(0xFF42D392)),
             SizedBox(width: 10),
             Text('CallMind', style: TextStyle(fontWeight: FontWeight.w800)),
           ],
@@ -417,12 +417,12 @@ class _AudioHomePageState extends State<AudioHomePage> {
                   decoration: BoxDecoration(
                     color: _isRecording
                         ? Colors.red.withValues(alpha: 0.16)
-                        : const Color(0xFF8B7CFF).withValues(alpha: 0.16),
+                        : const Color(0xFF42D392).withValues(alpha: 0.16),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(
                     _isRecording ? Icons.mic : Icons.mic_none_rounded,
-                    color: _isRecording ? Colors.redAccent : const Color(0xFFB8ADFF),
+                    color: _isRecording ? Colors.redAccent : const Color(0xFF42D392),
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -493,7 +493,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
       decoration: BoxDecoration(
         color: const Color(0xFF171925),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFF2B2D3D)),
+        border: Border.all(color: const Color(0xFF334C42)),
       ),
       child: const Column(
         children: [
@@ -521,10 +521,10 @@ class _AudioHomePageState extends State<AudioHomePage> {
           width: 42,
           height: 42,
           decoration: BoxDecoration(
-            color: const Color(0xFF8B7CFF).withValues(alpha: 0.14),
+            color: const Color(0xFF42D392).withValues(alpha: 0.14),
             borderRadius: BorderRadius.circular(13),
           ),
-          child: const Icon(Icons.audio_file_outlined, color: Color(0xFFB8ADFF)),
+          child: const Icon(Icons.audio_file_outlined, color: Color(0xFF42D392)),
         ),
         title: Text(
           entry.title,
@@ -553,7 +553,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
                   onPressed: () => _playEntry(entry),
                   icon: Icon(
                     isPlaying ? Icons.pause_circle : Icons.play_circle,
-                    color: const Color(0xFFB8ADFF),
+                    color: const Color(0xFF42D392),
                     size: 30,
                   ),
                 );
@@ -582,7 +582,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
           children: [
             const Row(
               children: [
-                Icon(Icons.auto_awesome, color: Color(0xFFB8ADFF), size: 19),
+                Icon(Icons.auto_awesome, color: Color(0xFF42D392), size: 19),
                 SizedBox(width: 8),
                 Text('Cloud AI pipeline', style: TextStyle(fontWeight: FontWeight.w700)),
               ],
@@ -604,7 +604,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
       child: Row(
         children: [
           Text(number, style: const TextStyle(
-            color: Color(0xFFB8ADFF), fontWeight: FontWeight.w700)),
+            color: Color(0xFF42D392), fontWeight: FontWeight.w700)),
           const SizedBox(width: 12),
           Expanded(child: Text(title, style: const TextStyle(fontSize: 13))),
           Text(status, style: TextStyle(
@@ -618,7 +618,7 @@ class _AudioHomePageState extends State<AudioHomePage> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      backgroundColor: const Color(0xFF1A1C29),
+      backgroundColor: const Color(0xFF17201F),
       builder: (context) => const Padding(
         padding: EdgeInsets.fromLTRB(22, 8, 22, 30),
         child: Column(

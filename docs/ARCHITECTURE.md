@@ -69,6 +69,27 @@ Keep the platform-neutral domain contracts in Dart and the platform-specific imp
 
 Do not make a successful call-detection event imply that audio capture is available.
 
+## Phone app experience
+
+The Android phone experience uses CallMind's own near-black glass surfaces with restrained emerald accents. Google Phone, Samsung Phone, and iPhone are functional references only; their visual layouts are not copied.
+
+The phone workspace is split into Dial, Recents, Contacts, and AI Notes:
+- Dial handles the generic and tel-scheme `ACTION_DIAL` intents and places SIM calls through Android Telecom.
+- Recents reads the device call log only after the user grants call-history permission.
+- Contacts reads device phone contacts only after the user grants contacts permission.
+- Incoming and ongoing SIM calls are presented by the CallMind Telecom in-call service and a CallMind-styled call screen.
+- Supported controls include answer, decline, hang up, mute, speaker routing, hold/unhold, and DTMF keypad. Device/OEM support can affect audio routing and call-control behaviour.
+
+The default Phone role is distinct from the Caller ID & spam role. Do not request the latter unless a caller-identification/spam feature is actually implemented. Sideloaded builds may also require the user to explicitly allow Android restricted settings; CallMind cannot bypass this OS security step.
+
+### Call recording capability
+
+A third-party app holding the default dialer role does not thereby gain permission to capture both sides of a cellular call. Android's documented audio-input rules reserve voice-call capture for privileged, pre-installed apps with `CAPTURE_AUDIO_OUTPUT`. Therefore:
+- Do not show a SIM call as recordable merely because it was detected or CallMind is the default dialer.
+- Mark SIM-call recording as unsupported when no approved audio provider is available.
+- Do not use speakerphone or microphone-only capture as a substitute for a complete two-party recording.
+- Keep the existing explicit in-app microphone recorder and user-selected audio import separate from SIM call recording.
+
 ## Call detection
 
 ### Normal SIM calls

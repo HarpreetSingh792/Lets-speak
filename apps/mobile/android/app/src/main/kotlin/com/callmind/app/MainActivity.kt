@@ -2,6 +2,11 @@ package com.callmind.app
 
 import android.app.AlertDialog
 import android.app.role.RoleManager
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.CallLog
+import android.provider.ContactsContract
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -20,10 +25,66 @@ class MainActivity : FlutterActivity() {
 
     private var roleResult: MethodChannel.Result? = null
     private var dataPermissionResult: MethodChannel.Result? = null
+    private var initialDialNumber: String? = null
+    private var callLogObserver: ContentObserver? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
+        captureDialIntent(intent)
+        registerCallLogObserver()
         maybeRequestDefaultDialerOnFirstLaunch()
+    }
+
+    private fun registerCallLogObserver() {
+        // READ_CALL_LOG is a runtime, hard-restricted permission on modern Android.
+        // Registering the protected Call Log URI before permission is granted can throw
+        // SecurityException during Activity.onCreate and prevent the app from launching.
+        if (callLogObserver != null || Build.VERSION.SDK_INT >= 23 &&
+            checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                events?.success(mapOf("event" to "callLogChanged"))
+            }
+        }
+        try {
+            contentResolver.registerContentObserver(CallLog.Calls.CONTENT_URI, true, observer)
+            callLogObserver = observer
+        } catch (_: SecurityException) {
+            // Call history is optional. Never let an unavailable permission crash startup.
+            callLogObserver = null
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        events?.success(mapOf("event" to "contactsChanged"))
+        // Also picks up a permission granted later from Android App info.
+        registerCallLogObserver()
+    }
+
+    override fun onDestroy() {
+        callLogObserver?.let { contentResolver.unregisterContentObserver(it) }
+        callLogObserver = null
+        super.onDestroy()
+    }
+
+    private fun captureDialIntent(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_DIAL || intent?.action == Intent.ACTION_VIEW) {
+            initialDialNumber = intent.data?.schemeSpecificPart
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureDialIntent(intent)
+        initialDialNumber?.let { number ->
+            events?.success(mapOf("event" to "dialIntent", "number" to number))
+            initialDialNumber = null
+        }
     }
 
     private fun isDefaultDialer(): Boolean {
@@ -105,6 +166,7 @@ class MainActivity : FlutterActivity() {
         MethodChannel(engine.dartExecutor.binaryMessenger, "callmind/telecom").setMethodCallHandler { call, result ->
             when (call.method) {
                 "isDefaultDialer" -> result.success(isDefaultDialer())
+                "getInitialDialNumber" -> { result.success(initialDialNumber); initialDialNumber = null }
                 "requestDefaultDialer" -> launchDialerRoleRequest(result)
                 "requestDataPermissions" -> {
                     if (Build.VERSION.SDK_INT < 23) result.success(mapOf("contacts" to true, "callLog" to true))
@@ -114,6 +176,39 @@ class MainActivity : FlutterActivity() {
                         if (missing.isEmpty()) result.success(mapOf("contacts" to true, "callLog" to true))
                         else { dataPermissionResult = result; requestPermissions(missing.toTypedArray(), 7314) }
                     }
+                }
+                "createContact" -> {
+                    val number = call.argument<String>("number").orEmpty()
+                    if (number.isBlank()) result.error("INVALID_NUMBER", "A phone number is required.", null)
+                    else try {
+                        val intent = Intent(Intent.ACTION_INSERT).apply {
+                            type = ContactsContract.Contacts.CONTENT_TYPE
+                            putExtra(ContactsContract.Intents.Insert.PHONE, number)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) { result.error("CONTACT_CREATE_FAILED", e.message, null) }
+                }
+                "editContact" -> {
+                    val contactId = call.argument<String>("contactId").orEmpty()
+                    if (contactId.isBlank()) result.error("INVALID_CONTACT", "A contact ID is required.", null)
+                    else try {
+                        val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, contactId)
+                        startActivity(Intent(Intent.ACTION_EDIT).apply {
+                            setDataAndType(uri, ContactsContract.Contacts.CONTENT_ITEM_TYPE)
+                        })
+                        result.success(true)
+                    } catch (e: Exception) { result.error("CONTACT_EDIT_FAILED", e.message, null) }
+                }
+                "getContacts" -> {
+                    try { result.success(PhoneDataProvider(this).contacts()) }
+                    catch (e: SecurityException) { result.error("CONTACTS_PERMISSION", e.message, null) }
+                    catch (e: Exception) { result.error("CONTACTS_READ_FAILED", e.message, null) }
+                }
+                "getRecentCalls" -> {
+                    try { result.success(PhoneDataProvider(this).recentCalls()) }
+                    catch (e: SecurityException) { result.error("CALL_LOG_PERMISSION", e.message, null) }
+                    catch (e: Exception) { result.error("CALL_LOG_READ_FAILED", e.message, null) }
                 }
                 "placeCall" -> {
                     val number = call.argument<String>("number")
@@ -125,7 +220,16 @@ class MainActivity : FlutterActivity() {
                     catch (e: Exception) { result.error("CALL_FAILED", e.message, null) }
                 }
                 "answerCall" -> { service?.answerCurrentCall(); result.success(service != null) }
+                "rejectCall" -> { service?.rejectCurrentCall(); result.success(service != null) }
                 "endCall" -> { service?.endCurrentCall(); result.success(service != null) }
+                "toggleHold" -> { service?.toggleHold(); result.success(service != null) }
+                "toggleSpeaker" -> { service?.toggleSpeaker(); result.success(service != null) }
+                "playDtmf" -> {
+                    val digit = call.argument<String>("digit")?.firstOrNull()
+                    if (digit == null) result.error("INVALID_DTMF", "A DTMF digit is required.", null)
+                    else { service?.playDtmf(digit); result.success(service != null) }
+                }
+                "stopDtmf" -> { service?.stopDtmf(); result.success(service != null) }
                 "setMuted" -> { service?.applyMute(call.argument<Boolean>("muted") ?: false); result.success(service != null) }
                 else -> result.notImplemented()
             }
