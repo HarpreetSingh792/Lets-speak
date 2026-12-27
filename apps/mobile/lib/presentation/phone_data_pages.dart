@@ -50,6 +50,20 @@ class _PhoneDataPage extends StatefulWidget {
   State<_PhoneDataPage> createState() => _PhoneDataPageState();
 }
 
+class _SwipeToCallBackground extends StatelessWidget {
+  const _SwipeToCallBackground({required this.alignment});
+
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        alignment: alignment,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        color: const Color(0xFF123D2B),
+        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 25),
+      );
+}
+
 class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObserver {
   static const _channel = MethodChannel('callmind/telecom');
   static const _green = Color(0xFF42D392);
@@ -202,7 +216,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                         final subtitle = widget.isRecentCalls
                             ? '$number  •  ${_callType(row['type'])}  •  ${_dateLabel(row['date'])}'
                             : number;
-                        return ListTile(
+                        final callRow = ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                           minLeadingWidth: 42,
                           leading: CircleAvatar(
@@ -251,6 +265,18 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                               ),
                             ],
                           ),
+                        );
+                        if (!widget.isRecentCalls || number.isEmpty) return callRow;
+                        return Dismissible(
+                          key: ValueKey('recent-${row['date'] ?? index}-$number-$index'),
+                          direction: DismissDirection.horizontal,
+                          background: const _SwipeToCallBackground(alignment: Alignment.centerLeft),
+                          secondaryBackground: const _SwipeToCallBackground(alignment: Alignment.centerRight),
+                          confirmDismiss: (_) async {
+                            widget.onCall(number);
+                            return false;
+                          },
+                          child: callRow,
                         );
                       },
                     ),
