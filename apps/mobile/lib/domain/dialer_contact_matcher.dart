@@ -17,7 +17,7 @@ class DialerContactMatcher {
       : _indexedContacts = contacts.map(_indexContact).toList(growable: false);
 
   static String normalizePhone(String value) {
-    var digits = value.replaceAll(RegExp(r'\\D'), '');
+    var digits = value.replaceAll(RegExp(r'\D'), '');
     // Treat +91 and 0-prefixed Indian numbers as the same national number.
     if ((value.trim().startsWith('+91') && digits.length >= 3) ||
         (digits.length == 12 && digits.startsWith('91'))) {
@@ -75,7 +75,7 @@ class DialerContactMatcher {
 
     final queryDigits = normalizePhone(trimmed);
     final queryLetters = trimmed.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-    final digitQuery = trimmed.replaceAll(RegExp(r'\\D'), '');
+    final digitQuery = trimmed.replaceAll(RegExp(r'\D'), '');
     final results = <Map<String, dynamic>>[];
     final seenNumbers = <String>{};
 
