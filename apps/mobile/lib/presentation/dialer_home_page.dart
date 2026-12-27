@@ -41,7 +41,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _showStarredOnly = false;
   bool _permissionsRequestedThisSession = false;
   bool _contactsPermissionGranted = false;
-  bool _callLogPermissionGranted = false;
   late DialerContactMatcher _contactMatcher = DialerContactMatcher(const []);
   late DialerContactMatcher _starredContactMatcher = DialerContactMatcher(const []);
 
@@ -107,7 +106,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       if (mounted) {
         setState(() {
           _contactsPermissionGranted = permissions?['contacts'] == true;
-          _callLogPermissionGranted = permissions?['callLog'] == true;
         });
       }
       if (permissions?['contacts'] == true) await _loadDeviceContacts();
