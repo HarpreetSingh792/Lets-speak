@@ -802,19 +802,22 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                             : const Icon(Icons.call_rounded, size: 34),
                       ),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _number.isEmpty ? null : _removeDigit,
-                      onLongPress: _number.isEmpty ? null : _clearNumber,
-                      child: Semantics(
-                        button: true,
-                        label: 'Delete one digit. Hold to clear the entire number.',
-                        child: const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                    if (_number.isNotEmpty)
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _removeDigit,
+                        onLongPress: _clearNumber,
+                        child: Semantics(
+                          button: true,
+                          label: 'Delete one digit. Hold to clear the entire number.',
+                          child: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                          ),
                         ),
-                      ),
-                    ),
+                      )
+                    else
+                      const SizedBox(width: 48),
                   ],
                 ),
               ),
