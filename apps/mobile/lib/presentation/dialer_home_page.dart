@@ -41,6 +41,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _showStarredOnly = false;
   bool _permissionsRequestedThisSession = false;
   bool _contactsPermissionGranted = false;
+  bool _callLogPermissionGranted = false;
   late DialerContactMatcher _contactMatcher = DialerContactMatcher(const []);
   late DialerContactMatcher _starredContactMatcher = DialerContactMatcher(const []);
 
@@ -80,21 +81,35 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   Future<void> _refreshDialerRole() async {
     try {
+      final wasDefaultDialer = _isDefaultDialer;
       final held = await _telecom.invokeMethod<bool>('isDefaultDialer') ?? false;
       if (mounted) setState(() => _isDefaultDialer = held);
-      if (held && !_permissionsRequestedThisSession) {
+
+      // Contacts are useful even before CallMind becomes the default dialer.
+      // Call-log access is requested separately by Android only when the
+      // app holds the dialer role, as required by Android permission policy.
+      if (!_permissionsRequestedThisSession || (held && !wasDefaultDialer)) {
         _permissionsRequestedThisSession = true;
         await _requestPhoneDataPermissions();
       }
     } on PlatformException catch (_) {
       if (mounted) setState(() => _isDefaultDialer = false);
+      if (!_permissionsRequestedThisSession) {
+        _permissionsRequestedThisSession = true;
+        await _requestPhoneDataPermissions();
+      }
     }
   }
 
   Future<void> _requestPhoneDataPermissions() async {
     try {
       final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
-      if (mounted) setState(() => _contactsPermissionGranted = permissions?['contacts'] == true);
+      if (mounted) {
+        setState(() {
+          _contactsPermissionGranted = permissions?['contacts'] == true;
+          _callLogPermissionGranted = permissions?['callLog'] == true;
+        });
+      }
       if (permissions?['contacts'] == true) await _loadDeviceContacts();
       if (permissions?['callLog'] == true) await _loadCallStats();
     } on PlatformException catch (error) {
