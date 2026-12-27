@@ -175,12 +175,27 @@ class MainActivity : FlutterActivity() {
                 "getInitialDialNumber" -> { result.success(initialDialNumber); initialDialNumber = null }
                 "requestDefaultDialer" -> launchDialerRoleRequest(result)
                 "requestDataPermissions" -> {
-                    if (Build.VERSION.SDK_INT < 23) result.success(mapOf("contacts" to true, "callLog" to true))
-                    else {
-                        val missing = arrayOf(android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALL_LOG)
-                            .filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
-                        if (missing.isEmpty()) result.success(mapOf("contacts" to true, "callLog" to true))
-                        else { dataPermissionResult = result; requestPermissions(missing.toTypedArray(), 7314) }
+                    if (Build.VERSION.SDK_INT < 23) {
+                        result.success(mapOf("contacts" to true, "callLog" to isDefaultDialer()))
+                    } else {
+                        val requestedPermissions = mutableListOf(android.Manifest.permission.READ_CONTACTS)
+                        // READ_CALL_LOG is restricted on Android and should only
+                        // be requested while this app is the user's default dialer.
+                        if (isDefaultDialer()) {
+                            requestedPermissions.add(android.Manifest.permission.READ_CALL_LOG)
+                        }
+                        val missing = requestedPermissions.filter {
+                            checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                        }
+                        if (missing.isEmpty()) {
+                            result.success(mapOf(
+                                "contacts" to (checkSelfPermission(android.Manifest.permission.READ_CONTACTS) == android.content.pm.PackageManager.PERMISSION_GRANTED),
+                                "callLog" to (isDefaultDialer() && checkSelfPermission(android.Manifest.permission.READ_CALL_LOG) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+                            ))
+                        } else {
+                            dataPermissionResult = result
+                            requestPermissions(missing.toTypedArray(), 7314)
+                        }
                     }
                 }
                 "createContact" -> {
