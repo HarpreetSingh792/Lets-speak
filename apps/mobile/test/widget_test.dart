@@ -7,11 +7,14 @@ void main() {
   testWidgets('opens the dialer and preserves the AI audio workspace', (tester) async {
     await tester.pumpWidget(const CallMindApp());
 
-    expect(find.text('CallMind'), findsOneWidget);
-    expect(find.text('Dial'), findsOneWidget);
-    expect(find.text('Keypad'), findsNothing);
-    expect(find.text('Enter number'), findsOneWidget);
+    expect(find.text('Keypad'), findsOneWidget);
+    expect(find.text('Dial'), findsNothing);
+    expect(find.text('CallMind'), findsNothing);
+    expect(find.byTooltip('Search contacts'), findsOneWidget);
+    expect(find.byType(EditableText), findsOneWidget);
 
+    await tester.tap(find.byTooltip('More options'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('AI Notes'));
     // Recents and Contacts keep indeterminate loading indicators alive in the IndexedStack.
     // pumpAndSettle waits forever for those animations; advance the tab transition instead.
