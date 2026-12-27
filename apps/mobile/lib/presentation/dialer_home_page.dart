@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'phone_data_pages.dart';
@@ -807,10 +806,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                       behavior: HitTestBehavior.opaque,
                       onTap: _number.isEmpty ? null : _removeDigit,
                       onLongPress: _number.isEmpty ? null : _clearNumber,
-                      child: const Semantics(
+                      child: Semantics(
                         button: true,
                         label: 'Delete one digit. Hold to clear the entire number.',
-                        child: Padding(
+                        child: const Padding(
                           padding: EdgeInsets.all(12),
                           child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
                         ),
