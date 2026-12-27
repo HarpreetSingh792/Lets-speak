@@ -77,4 +77,13 @@ void main() {
       findsNothing,
     );
   });
+  testWidgets('long-pressing zero inserts a plus sign', (tester) async {
+    await tester.pumpWidget(const CallMindApp());
+
+    await tester.longPress(find.text('0').first);
+    await tester.pump();
+
+    expect(find.text('+'), findsOneWidget);
+  });
+
 }
