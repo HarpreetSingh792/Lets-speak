@@ -320,31 +320,58 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
         ),
         bottomNavigationBar: _selectedTab == 3
             ? null
-            : NavigationBar(
-                height: 76,
-                backgroundColor: Colors.black,
-                surfaceTintColor: Colors.transparent,
-                indicatorColor: Colors.transparent,
-                elevation: 0,
-                selectedIndex: _selectedTab,
-                onDestinationSelected: (index) => setState(() => _selectedTab = index),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.dialpad_rounded, size: 25),
-                    selectedIcon: Icon(Icons.dialpad_rounded, size: 25),
-                    label: 'Keypad',
+            : NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  height: 76,
+                  backgroundColor: Colors.black,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: const Color(0xFF123D2B),
+                  iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>(
+                    (states) => IconThemeData(
+                      color: states.contains(WidgetState.selected)
+                          ? const Color(0xFF42D392)
+                          : const Color(0xFF858585),
+                    ),
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.call_rounded, size: 25),
-                    selectedIcon: Icon(Icons.call_rounded, size: 25),
-                    label: 'Recents',
+                  labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>(
+                    (states) => TextStyle(
+                      color: states.contains(WidgetState.selected)
+                          ? Colors.white
+                          : const Color(0xFF858585),
+                      fontSize: 12,
+                      fontWeight: states.contains(WidgetState.selected)
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline_rounded, size: 27),
-                    selectedIcon: Icon(Icons.person_outline_rounded, size: 27),
-                    label: 'Contacts',
-                  ),
-                ],
+                ),
+                child: NavigationBar(
+                  height: 76,
+                  backgroundColor: Colors.black,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: const Color(0xFF123D2B),
+                  elevation: 0,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  selectedIndex: _selectedTab,
+                  onDestinationSelected: (index) => setState(() => _selectedTab = index),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.dialpad_rounded, size: 25),
+                      selectedIcon: Icon(Icons.dialpad_rounded, size: 25),
+                      label: 'Keypad',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.call_rounded, size: 25),
+                      selectedIcon: Icon(Icons.call_rounded, size: 25),
+                      label: 'Recents',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.person_outline_rounded, size: 27),
+                      selectedIcon: Icon(Icons.person_outline_rounded, size: 27),
+                      label: 'Contacts',
+                    ),
+                  ],
+                ),
               ),
       ),
     );
@@ -366,48 +393,52 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                     children: [
                       if (_matchingContacts.isNotEmpty)
                         SizedBox(
-                          height: 76,
+                          height: 64,
                           width: double.infinity,
                           child: ListView.separated(
                             padding: EdgeInsets.zero,
                             itemCount: _matchingContacts.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 1),
+                            separatorBuilder: (_, __) => const SizedBox(height: 2),
                             itemBuilder: (context, index) {
                               final contact = _matchingContacts[index];
                               final name = (contact['name'] ?? '').toString();
                               final number = (contact['number'] ?? '').toString();
                               return SizedBox(
-                                height: 24,
+                                height: 30,
                                 child: InkWell(
                                   onTap: () => _selectNumber(number),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          name.isEmpty ? number : name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w500,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                                    child: Row(
+                                      children: [
+                                        SizedBox(
+                                          width: 132,
+                                          child: Text(
+                                            name.isEmpty ? number : name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w500,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      Flexible(
-                                        child: Text(
-                                          number,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white54,
-                                            fontSize: 13,
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Text(
+                                            number,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.left,
+                                            style: const TextStyle(
+                                              color: Colors.white60,
+                                              fontSize: 13,
+                                            ),
                                           ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               );
@@ -451,10 +482,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                       behavior: HitTestBehavior.opaque,
                                       onTap: _removeDigit,
                                       onLongPress: _clearNumber,
-                                      child: const Tooltip(
-                                        message: 'Tap to delete. Hold to clear all.',
-                                        child: Icon(Icons.backspace_outlined,
-                                            color: Colors.white70, size: 22),
+                                      child: const Semantics(
+                                        button: true,
+                                        label: 'Delete one digit. Hold to clear the entire number.',
+                                        child: Icon(
+                                          Icons.backspace_outlined,
+                                          color: Colors.white70,
+                                          size: 22,
+                                        ),
                                       ),
                                     ),
                             ),
