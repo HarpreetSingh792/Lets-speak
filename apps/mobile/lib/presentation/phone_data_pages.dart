@@ -227,7 +227,10 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                                       try {
                                         await _channel.invokeMethod<bool>('editContact', {'contactId': row['id'].toString()});
                                       } on PlatformException catch (error) {
-                                        if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                                        if (!mounted) {
+                                          return;
+                                        }
+                                        ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(content: Text(error.message ?? 'Could not edit contact.')),
                                         );
                                       }
