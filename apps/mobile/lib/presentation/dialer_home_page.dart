@@ -42,6 +42,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _showStarredOnly = false;
   bool _permissionsRequestedThisSession = false;
   bool _contactsPermissionGranted = false;
+  late DialerContactMatcher _contactMatcher = DialerContactMatcher(const []);
+  late DialerContactMatcher _starredContactMatcher = DialerContactMatcher(const []);
 
   @override
   void initState() {
@@ -126,6 +128,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             'lastCalledAt': stat?['last'] ?? 0,
           };
         }).toList(growable: false);
+        _rebuildContactMatchers();
       });
       _loadSuggestedPhotos();
     } catch (_) {
@@ -166,6 +169,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             'lastCalledAt': stat?['last'] ?? 0,
           };
         }).toList(growable: false);
+        _rebuildContactMatchers();
       });
       _loadSuggestedPhotos();
     } catch (_) {
@@ -174,12 +178,18 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     }
   }
 
-  Future<void> _loadSuggestedPhotos() async {
-    final candidates = DialerContactMatcher.search(
-      contacts: _deviceContacts,
-      query: _number,
-      limit: 3,
+  void _rebuildContactMatchers() {
+    _contactMatcher = DialerContactMatcher(_deviceContacts);
+    _starredContactMatcher = DialerContactMatcher(
+      _deviceContacts.where((contact) => contact['starred'] == true || contact['starred'] == 'true'),
     );
+  }
+
+  DialerContactMatcher get _activeContactMatcher =>
+      _showStarredOnly ? _starredContactMatcher : _contactMatcher;
+
+  Future<void> _loadSuggestedPhotos() async {
+    final candidates = _activeContactMatcher.findMatches(query: _number, limit: 3);
     for (final contact in candidates) {
       final id = (contact['id'] ?? '').toString();
       if (id.isEmpty || _contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) continue;
@@ -233,14 +243,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   List<Map<String, dynamic>> get _allMatchingContacts {
     if (_number.isEmpty) return const [];
-    final source = _showStarredOnly
-        ? _deviceContacts.where((contact) => contact['starred'] == true || contact['starred'] == 'true').toList()
-        : _deviceContacts;
-    return DialerContactMatcher.search(
-      contacts: source,
-      query: _number,
-      limit: 1000,
-    );
+    return _activeContactMatcher.findMatches(query: _number, limit: 1000);
   }
 
   List<Map<String, dynamic>> get _matchingContacts {
@@ -576,8 +579,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   Widget _buildKeypad() {
     final suggestions = _matchingContacts;
     final totalMatches = _allMatchingContacts.length;
+    final hasAnySavedMatch = _contactMatcher.findMatches(query: _number, limit: 1).isNotEmpty;
     final showNewContact = _contactsPermissionGranted &&
-        _number.replaceAll(RegExp(r'\D'), '').length >= 2 && suggestions.isEmpty;
+        !_showStarredOnly &&
+        _number.replaceAll(RegExp(r'\D'), '').length >= 2 && !hasAnySavedMatch;
     return LayoutBuilder(
       builder: (context, constraints) {
         final suggestionHeight = suggestions.isEmpty && !showNewContact
