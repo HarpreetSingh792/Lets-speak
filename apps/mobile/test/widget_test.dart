@@ -83,7 +83,10 @@ void main() {
     await tester.longPress(find.text('0').first);
     await tester.pump();
 
-    expect(find.text('+'), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).first).controller.text,
+      '+',
+    );
   });
 
 }
