@@ -266,6 +266,29 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       }
       return TextSpan(children: spans);
     }
+    if (query.isEmpty) {
+      final digitQuery = _number.replaceAll(RegExp(r'\D'), '');
+      final t9 = DialerContactMatcher.toT9(value);
+      final index = digitQuery.length >= 2 ? t9.indexOf(digitQuery) : -1;
+      if (index < 0) {
+        return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+      }
+      var letterIndex = 0;
+      return TextSpan(children: value.split('').map((character) {
+        if (!RegExp(r'[a-zA-Z]').hasMatch(character)) {
+          return TextSpan(text: character, style: const TextStyle(color: Colors.white));
+        }
+        final matched = letterIndex >= index && letterIndex < index + digitQuery.length;
+        letterIndex++;
+        return TextSpan(
+          text: character,
+          style: TextStyle(
+            color: matched ? const Color(0xFF20C879) : Colors.white,
+            fontWeight: matched ? FontWeight.w600 : FontWeight.w400,
+          ),
+        );
+      }).toList());
+    }
     final lower = value.toLowerCase();
     final index = lower.indexOf(query);
     if (index >= 0) {
@@ -275,8 +298,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
         TextSpan(text: value.substring(index + query.length), style: const TextStyle(color: Colors.white)),
       ]);
     }
-    // A numeric query may be a T9 match. Mark the matched name as the result.
-    return TextSpan(text: value, style: const TextStyle(color: Color(0xFF20C879), fontWeight: FontWeight.w600));
+    return TextSpan(text: value, style: const TextStyle(color: Colors.white));
   }
 
   void _appendDigit(String digit) {
