@@ -138,11 +138,22 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   List<Map<String, dynamic>> get _matchingContacts {
     final query = _number.replaceAll(RegExp(r'\D'), '');
     if (query.length < 2) return const [];
-    return _deviceContacts.where((contact) {
-      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
-      final name = (contact['name'] ?? '').toString().toLowerCase();
-      return number.contains(query) || name.contains(_number.toLowerCase());
-    }).take(4).toList();
+
+    // Android can return one saved number in multiple display formats.
+    // Deduplicate by normalized digits before showing suggestions.
+    final unique = <String, Map<String, dynamic>>{};
+    for (final contact in _deviceContacts) {
+      final rawNumber = (contact['number'] ?? '').toString();
+      final normalized = rawNumber.replaceAll(RegExp(r'\D'), '');
+      final name = (contact['name'] ?? '').toString();
+      if (normalized.isEmpty) continue;
+      if (!normalized.contains(query) &&
+          !name.toLowerCase().contains(_number.toLowerCase())) {
+        continue;
+      }
+      unique.putIfAbsent(normalized, () => contact);
+    }
+    return unique.values.take(3).toList(growable: false);
   }
 
   void _appendDigit(String digit) {
@@ -307,30 +318,88 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
+              // Fixed-height suggestions sit above the number and never
+              // push the keypad off-screen when several contacts match.
+              SizedBox(
+                height: 104,
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF172321).withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0x5542D392)),
-                  boxShadow: const [BoxShadow(color: Color(0x1F42D392), blurRadius: 24, spreadRadius: 1)],
-                ),
+                child: _matchingContacts.isEmpty
+                    ? const SizedBox.shrink()
+                    : ListView.separated(
+                        padding: EdgeInsets.zero,
+                        itemCount: _matchingContacts.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 2),
+                        itemBuilder: (context, index) {
+                          final contact = _matchingContacts[index];
+                          final name = (contact['name'] ?? '').toString();
+                          final number = (contact['number'] ?? '').toString();
+                          return SizedBox(
+                            height: 32,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () => _selectNumber(number),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.person_outline_rounded,
+                                      size: 18, color: _green),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      name.isEmpty ? number : name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      number,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.end,
+                                      style: const TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              SizedBox(
+                height: 58,
                 child: Row(
                   children: [
-                    const SizedBox(width: 42),
                     Expanded(
                       child: TextField(
                         controller: _numberController,
                         keyboardType: TextInputType.phone,
                         textAlign: TextAlign.center,
                         textAlignVertical: TextAlignVertical.center,
-                        style: const TextStyle(fontSize: 29, letterSpacing: 1.5, fontWeight: FontWeight.w500, color: Colors.white),
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 29,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.white,
+                        ),
                         decoration: const InputDecoration(
                           hintText: 'Enter number',
                           hintStyle: TextStyle(color: Colors.white38, fontSize: 22),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           isCollapsed: true,
+                          contentPadding: EdgeInsets.zero,
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -338,33 +407,33 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                     SizedBox(
                       width: 42,
                       child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
                         onTap: _number.isEmpty ? null : _removeDigit,
                         onLongPress: _number.isEmpty ? null : _clearNumber,
                         child: Tooltip(
                           message: 'Tap to delete. Hold to clear all.',
-                          child: Icon(Icons.backspace_outlined,
-                              color: _number.isEmpty ? Colors.white24 : Colors.white70),
+                          child: Icon(
+                            Icons.backspace_outlined,
+                            color: _number.isEmpty ? Colors.white24 : Colors.white70,
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              if (_number.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                if (_matchingContacts.isNotEmpty)
-                  ..._matchingContacts.map((contact) => ListTile(
-                    dense: true,
-                    leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                    title: Text((contact['name'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
-                    subtitle: Text((contact['number'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
-                    onTap: () => _selectNumber((contact['number'] ?? '').toString()),
-                  )),
-                if (_matchingContacts.isEmpty)
-                  Align(alignment: Alignment.centerRight,
-                    child: TextButton.icon(onPressed: _saveNumberAsContact,
-                      icon: const Icon(Icons.person_add_alt_1), label: const Text('Create contact'))),
-              ],
+              if (_number.isNotEmpty && _matchingContacts.isEmpty)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: SizedBox(
+                    height: 34,
+                    child: TextButton.icon(
+                      onPressed: _saveNumberAsContact,
+                      icon: const Icon(Icons.person_add_alt_1, size: 17),
+                      label: const Text('Create contact'),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 22),
               ...List.generate(4, (row) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
