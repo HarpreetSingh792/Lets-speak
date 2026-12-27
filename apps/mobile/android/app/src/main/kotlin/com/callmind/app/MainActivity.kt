@@ -1,6 +1,9 @@
 package com.callmind.app
 
 import android.app.AlertDialog
+import android.media.AudioManager
+import android.media.ToneGenerator
+import java.io.ByteArrayOutputStream
 import android.app.role.RoleManager
 import android.database.ContentObserver
 import android.os.Handler
@@ -27,6 +30,7 @@ class MainActivity : FlutterActivity() {
     private var dataPermissionResult: MethodChannel.Result? = null
     private var initialDialNumber: String? = null
     private var callLogObserver: ContentObserver? = null
+    private var dialToneGenerator: ToneGenerator? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +72,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         callLogObserver?.let { contentResolver.unregisterContentObserver(it) }
         callLogObserver = null
+        dialToneGenerator?.release()
+        dialToneGenerator = null
         super.onDestroy()
     }
 
@@ -199,6 +205,61 @@ class MainActivity : FlutterActivity() {
                         })
                         result.success(true)
                     } catch (e: Exception) { result.error("CONTACT_EDIT_FAILED", e.message, null) }
+                }
+                "getContactPhoto" -> {
+                    val contactId = call.argument<String>("contactId").orEmpty()
+                    if (contactId.isBlank()) {
+                        result.success(null)
+                    } else try {
+                        val uri = Uri.withAppendedPath(ContactsContract.Contacts.CONTENT_URI, contactId)
+                        val stream = ContactsContract.Contacts.openContactPhotoInputStream(contentResolver, uri, true)
+                        if (stream == null) {
+                            result.success(null)
+                        } else {
+                            stream.use { input ->
+                                val output = ByteArrayOutputStream()
+                                input.copyTo(output)
+                                result.success(output.toByteArray())
+                            }
+                        }
+                    } catch (e: Exception) {
+                        result.success(null)
+                    }
+                }
+                "playDialTone" -> {
+                    val digit = call.argument<String>("digit")?.firstOrNull()
+                    val tone = when (digit) {
+                        '0' -> ToneGenerator.TONE_DTMF_0
+                        '1' -> ToneGenerator.TONE_DTMF_1
+                        '2' -> ToneGenerator.TONE_DTMF_2
+                        '3' -> ToneGenerator.TONE_DTMF_3
+                        '4' -> ToneGenerator.TONE_DTMF_4
+                        '5' -> ToneGenerator.TONE_DTMF_5
+                        '6' -> ToneGenerator.TONE_DTMF_6
+                        '7' -> ToneGenerator.TONE_DTMF_7
+                        '8' -> ToneGenerator.TONE_DTMF_8
+                        '9' -> ToneGenerator.TONE_DTMF_9
+                        '*' -> ToneGenerator.TONE_DTMF_S
+                        '#' -> ToneGenerator.TONE_DTMF_P
+                        else -> null
+                    }
+                    if (tone == null) {
+                        result.error("INVALID_DTMF", "Unsupported dial-pad digit.", null)
+                    } else {
+                        try {
+                            if (dialToneGenerator == null) {
+                                dialToneGenerator = ToneGenerator(AudioManager.STREAM_DTMF, 70)
+                            }
+                            dialToneGenerator?.startTone(tone, 110)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("DIAL_TONE_FAILED", e.message, null)
+                        }
+                    }
+                }
+                "stopDialTone" -> {
+                    dialToneGenerator?.stopTone()
+                    result.success(true)
                 }
                 "getContacts" -> {
                     try { result.success(PhoneDataProvider(this).contacts()) }
