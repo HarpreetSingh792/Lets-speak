@@ -14,7 +14,7 @@ void main() {
     expect(find.byType(EditableText), findsOneWidget);
 
     await tester.tap(find.byTooltip('More options'));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('AI Notes'));
     // Recents and Contacts keep indeterminate loading indicators alive in the IndexedStack.
     // pumpAndSettle waits forever for those animations; advance the tab transition instead.
