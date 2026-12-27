@@ -20,7 +20,8 @@ class PhoneDataProvider(private val context: Context) {
             ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
             ContactsContract.CommonDataKinds.Phone.NUMBER,
             ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
-            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI
+            ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+            ContactsContract.CommonDataKinds.Phone.STARRED
         )
         context.contentResolver.query(
             ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
@@ -33,6 +34,7 @@ class PhoneDataProvider(private val context: Context) {
             val numberIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
             val idIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
             val photoIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI)
+            val starredIndex = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.STARRED)
             while (cursor.moveToNext() && rows.size < 1000) {
                 val name = cursor.getString(nameIndex).orEmpty()
                 val number = cursor.getString(numberIndex).orEmpty()
@@ -40,7 +42,8 @@ class PhoneDataProvider(private val context: Context) {
                     "id" to cursor.getString(idIndex).orEmpty(),
                     "name" to name,
                     "number" to number,
-                    "photoUri" to cursor.getString(photoIndex).orEmpty()
+                    "photoUri" to cursor.getString(photoIndex).orEmpty(),
+                    "starred" to (cursor.getInt(starredIndex) == 1).toString()
                 ))
             }
         }
