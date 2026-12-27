@@ -512,10 +512,15 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   }
 
   Widget _buildKeypad() {
+    final suggestions = _matchingContacts;
+    final totalMatches = _allMatchingContacts.length;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final suggestionHeight = suggestions.isEmpty
+            ? 0.0
+            : (_showAllSuggestions ? 190.0 : suggestions.length * 50.0 + (totalMatches > 3 ? 30.0 : 0.0));
         return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 4),
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
           child: Column(
             children: [
               Expanded(
@@ -525,65 +530,87 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (_matchingContacts.isNotEmpty)
+                      if (suggestions.isNotEmpty)
                         SizedBox(
-                          height: 64,
+                          height: suggestionHeight,
                           width: double.infinity,
-                          child: ListView.separated(
-                            padding: EdgeInsets.zero,
-                            itemCount: _matchingContacts.length,
-                            separatorBuilder: (_, __) => const SizedBox(height: 2),
-                            itemBuilder: (context, index) {
-                              final contact = _matchingContacts[index];
-                              final name = (contact['name'] ?? '').toString();
-                              final number = (contact['number'] ?? '').toString();
-                              return SizedBox(
-                                height: 30,
-                                child: InkWell(
-                                  onTap: () => _selectNumber(number),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(horizontal: 18),
-                                    child: Row(
-                                      children: [
-                                        SizedBox(
-                                          width: 132,
-                                          child: Text(
-                                            name.isEmpty ? number : name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 15,
-                                              fontWeight: FontWeight.w500,
-                                            ),
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: ListView.separated(
+                                  padding: EdgeInsets.zero,
+                                  itemCount: suggestions.length,
+                                  separatorBuilder: (_, __) => const SizedBox(height: 2),
+                                  itemBuilder: (context, index) {
+                                    final contact = suggestions[index];
+                                    final id = (contact['id'] ?? '').toString();
+                                    final name = (contact['name'] ?? '').toString();
+                                    final number = (contact['number'] ?? '').toString();
+                                    final photo = _contactPhotoCache[id];
+                                    return SizedBox(
+                                      height: 48,
+                                      child: InkWell(
+                                        onTap: () => _selectNumber(number),
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                          child: Row(
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 18,
+                                                backgroundColor: const Color(0xFF173B2B),
+                                                backgroundImage: photo == null ? null : MemoryImage(photo),
+                                                child: photo == null
+                                                    ? Text(
+                                                        name.isEmpty ? ' ' : name.characters.first.toUpperCase(),
+                                                        style: const TextStyle(color: Color(0xFF7FE0AE), fontWeight: FontWeight.w600),
+                                                      )
+                                                    : null,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text.rich(
+                                                  _highlightMatch(name.isEmpty ? number : name, phoneNumber: name.isEmpty),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              ConstrainedBox(
+                                                constraints: const BoxConstraints(maxWidth: 128),
+                                                child: Text.rich(
+                                                  _highlightMatch(number, phoneNumber: true),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.right,
+                                                  style: const TextStyle(fontSize: 12),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Text(
-                                            number,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textAlign: TextAlign.left,
-                                            style: const TextStyle(
-                                              color: Colors.white60,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              if (totalMatches > 3)
+                                SizedBox(
+                                  height: 30,
+                                  child: TextButton(
+                                    onPressed: () => setState(() => _showAllSuggestions = !_showAllSuggestions),
+                                    child: Text(_showAllSuggestions ? 'Show top matches' : 'Show all $totalMatches matches'),
                                   ),
                                 ),
-                              );
-                            },
+                            ],
                           ),
                         ),
                       SizedBox(
-                        height: 54,
+                        height: 58,
                         child: Row(
                           children: [
-                            const SizedBox(width: 38),
+                            const SizedBox(width: 28),
                             Expanded(
                               child: TextField(
                                 controller: _numberController,
@@ -591,10 +618,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                 textAlign: TextAlign.center,
                                 textAlignVertical: TextAlignVertical.center,
                                 maxLines: 1,
+                                showCursor: true,
+                                cursorColor: const Color(0xFF20C879),
+                                cursorWidth: 2,
                                 style: const TextStyle(
-                                  fontSize: 30,
+                                  fontSize: 31,
                                   letterSpacing: 1.1,
-                                  fontWeight: FontWeight.w400,
+                                  fontWeight: FontWeight.w300,
                                   color: Colors.white,
                                 ),
                                 decoration: const InputDecoration(
@@ -605,28 +635,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                   isCollapsed: true,
                                   contentPadding: EdgeInsets.zero,
                                 ),
-                                onChanged: (_) => setState(() {}),
+                                onChanged: (_) {
+                                  setState(() => _showAllSuggestions = false);
+                                  _loadSuggestedPhotos();
+                                },
                               ),
                             ),
-                            SizedBox(
-                              width: 38,
-                              child: _number.isEmpty
-                                  ? const SizedBox.shrink()
-                                  : GestureDetector(
-                                      behavior: HitTestBehavior.opaque,
-                                      onTap: _removeDigit,
-                                      onLongPress: _clearNumber,
-                                      child: Semantics(
-                                        button: true,
-                                        label: 'Delete one digit. Hold to clear the entire number.',
-                                        child: const Icon(
-                                          Icons.backspace_outlined,
-                                          color: Colors.white70,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
-                            ),
+                            const SizedBox(width: 28),
                           ],
                         ),
                       ),
@@ -642,15 +657,11 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                         children: List.generate(3, (column) {
-                          if (row == 3 && column == 0) {
-                            return _numberKey('*', '');
-                          }
-                          if (row == 3 && column == 2) {
-                            return _numberKey('#', '');
-                          }
+                          if (row == 3 && column == 0) return _numberKey('*', '');
+                          if (row == 3 && column == 2) return _numberKey('#', '');
                           final digit = row == 3 ? '0' : _digits[row * 3 + column];
                           final letters = row == 3 ? '+' : (_letters[digit] ?? '');
-                          return _numberKey(digit, letters);
+                          return _numberKey(digit, letters, voicemail: digit == '1');
                         }),
                       ),
                     );
@@ -659,29 +670,46 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
               ),
               SizedBox(
                 height: 92,
-                child: Center(
-                  child: SizedBox(
-                    width: 70,
-                    height: 70,
-                    child: FilledButton(
-                      onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF12A765),
-                        disabledBackgroundColor: const Color(0xFF12A765),
-                        foregroundColor: Colors.white,
-                        shape: const CircleBorder(),
-                        padding: EdgeInsets.zero,
-                        elevation: 0,
-                      ),
-                      child: _isLaunchingCall
-                          ? const SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.call_rounded, size: 34),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    IconButton(
+                      tooltip: 'Video call',
+                      onPressed: _number.isEmpty || _isLaunchingCall ? null : _startVideoCall,
+                      icon: const Icon(Icons.videocam_outlined, size: 28, color: Color(0xFF20C879)),
                     ),
-                  ),
+                    SizedBox(
+                      width: 70,
+                      height: 70,
+                      child: FilledButton(
+                        onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xFF12A765),
+                          disabledBackgroundColor: const Color(0xFF12A765),
+                          foregroundColor: Colors.white,
+                          shape: const CircleBorder(),
+                          padding: EdgeInsets.zero,
+                          elevation: 0,
+                        ),
+                        child: _isLaunchingCall
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                              )
+                            : const Icon(Icons.call_rounded, size: 34),
+                      ),
+                    ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _number.isEmpty ? null : _removeDigit,
+                      onLongPress: _number.isEmpty ? null : _clearNumber,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -691,7 +719,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     );
   }
 
-  Widget _numberKey(String digit, String letters) {
+  Widget _numberKey(String digit, String letters, {bool voicemail = false}) {
     return Expanded(
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -701,8 +729,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             child: SizedBox(
               width: 76,
               height: keyHeight,
-              child: InkWell(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
                 onTap: () => _appendDigit(digit),
+                onLongPress: digit == '0' ? () => _appendDigit('+') : null,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
@@ -716,7 +746,9 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                         color: Colors.white,
                       ),
                     ),
-                    if (letters.isNotEmpty)
+                    if (voicemail)
+                      const Icon(Icons.voicemail_outlined, size: 13, color: Colors.white54)
+                    else if (letters.isNotEmpty)
                       Text(
                         letters,
                         style: TextStyle(
@@ -735,5 +767,4 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       ),
     );
   }
-
 }
