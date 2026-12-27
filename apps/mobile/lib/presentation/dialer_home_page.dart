@@ -15,7 +15,6 @@ class CallMindDialerPage extends StatefulWidget {
 }
 
 class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBindingObserver {
-  static const _green = Color(0xFF42D392);
   static const _digits = <String>[
     '1', '2', '3',
     '4', '5', '6',
@@ -333,8 +332,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                     label: 'Keypad',
                   ),
                   NavigationDestination(
-                    icon: Icon(Icons.call_outgoing_rounded, size: 25),
-                    selectedIcon: Icon(Icons.call_outgoing_rounded, size: 25),
+                    icon: Icon(Icons.call_rounded, size: 25),
+                    selectedIcon: Icon(Icons.call_rounded, size: 25),
                     label: 'Recents',
                   ),
                   NavigationDestination(
