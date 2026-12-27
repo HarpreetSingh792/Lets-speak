@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'phone_data_pages.dart';
+import '../domain/dialer_contact_matcher.dart';
 
 /// Familiar Android dialer surface. CallMind's AI workspace is intentionally
 /// kept behind a separate tab and retains its own glass visual identity.
@@ -33,6 +35,12 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _isDefaultDialer = false;
   StreamSubscription<dynamic>? _callEvents;
   List<Map<String, dynamic>> _deviceContacts = [];
+  final Map<String, Uint8List?> _contactPhotoCache = {};
+  final Set<String> _photoLoadsInFlight = {};
+  Map<String, Map<String, int>> _callStats = {};
+  bool _showAllSuggestions = false;
+  bool _showStarredOnly = false;
+  bool _permissionsRequestedThisSession = false;
 
   @override
   void initState() {
@@ -43,6 +51,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     _loadDeviceContacts();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
       if (event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
+      if (event is Map && event['event'] == 'callLogChanged') { _loadCallStats(); }
       if (event is Map && event['event'] == 'dialIntent') {
         final number = event['number']?.toString() ?? '';
         if (number.isNotEmpty && mounted) _selectNumber(number);
@@ -69,8 +78,54 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     try {
       final held = await _telecom.invokeMethod<bool>('isDefaultDialer') ?? false;
       if (mounted) setState(() => _isDefaultDialer = held);
+      if (held && !_permissionsRequestedThisSession) {
+        _permissionsRequestedThisSession = true;
+        await _requestPhoneDataPermissions();
+      }
     } on PlatformException catch (_) {
       if (mounted) setState(() => _isDefaultDialer = false);
+    }
+  }
+
+  Future<void> _requestPhoneDataPermissions() async {
+    try {
+      final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
+      if (permissions?['contacts'] == true) await _loadDeviceContacts();
+      if (permissions?['callLog'] == true) await _loadCallStats();
+    } on PlatformException catch (error) {
+      if (mounted) _showMessage(error.message ?? 'Phone data permissions were not granted.');
+    }
+  }
+
+  Future<void> _loadCallStats() async {
+    try {
+      final rows = await _telecom.invokeListMethod<dynamic>('getRecentCalls') ?? [];
+      final stats = <String, Map<String, int>>{};
+      for (final raw in rows.whereType<Map>()) {
+        final row = Map<String, dynamic>.from(raw);
+        final key = DialerContactMatcher.normalizePhone((row['number'] ?? '').toString());
+        if (key.isEmpty) continue;
+        final current = stats.putIfAbsent(key, () => {'count': 0, 'last': 0});
+        current['count'] = (current['count'] ?? 0) + 1;
+        final date = (row['date'] as num?)?.toInt() ?? 0;
+        if (date > (current['last'] ?? 0)) current['last'] = date;
+      }
+      if (!mounted) return;
+      setState(() {
+        _callStats = stats;
+        _deviceContacts = _deviceContacts.map((contact) {
+          final key = DialerContactMatcher.normalizePhone((contact['number'] ?? '').toString());
+          final stat = stats[key];
+          return {
+            ...contact,
+            'callCount': stat?['count'] ?? 0,
+            'lastCalledAt': stat?['last'] ?? 0,
+          };
+        }).toList(growable: false);
+      });
+      _loadSuggestedPhotos();
+    } catch (_) {
+      // Call history is optional; number and name matching still work.
     }
   }
 
@@ -104,11 +159,55 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     try {
       final rows = await _telecom.invokeListMethod<dynamic>('getContacts') ?? [];
       if (!mounted) return;
-      setState(() => _deviceContacts = rows.whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row)).toList());
+      setState(() {
+        _deviceContacts = rows.whereType<Map>().map((row) {
+          final contact = Map<String, dynamic>.from(row);
+          final key = DialerContactMatcher.normalizePhone((contact['number'] ?? '').toString());
+          final stat = _callStats[key];
+          return {
+            ...contact,
+            'callCount': stat?['count'] ?? 0,
+            'lastCalledAt': stat?['last'] ?? 0,
+          };
+        }).toList(growable: false);
+      });
+      _loadSuggestedPhotos();
     } catch (_) {
-      // Contact suggestions remain unavailable until the user grants permission.
+      // The keypad remains fully usable when Contacts permission is denied.
     }
+  }
+
+  Future<void> _loadSuggestedPhotos() async {
+    final candidates = DialerContactMatcher.search(
+      contacts: _deviceContacts,
+      query: _number,
+      limit: 3,
+    );
+    for (final contact in candidates) {
+      final id = (contact['id'] ?? '').toString();
+      if (id.isEmpty || _contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) continue;
+      try {
+        final bytes = await _telecom.invokeMethod<Uint8List>('getContactPhoto', {'contactId': id});
+        if (mounted) setState(() => _contactPhotoCache[id] = bytes);
+      } catch (_) {
+        if (mounted) setState(() => _contactPhotoCache[id] = null);
+      } finally {
+        _photoLoadsInFlight.remove(id);
+      }
+    }
+  }
+
+  Future<void> _playDialTone(String digit) async {
+    try {
+      await _telecom.invokeMethod<bool>('playDialTone', {'digit': digit});
+    } catch (_) {
+      // Haptics and keypad entry still work if the device tone provider is unavailable.
+    }
+  }
+
+  void _keyFeedback(String digit) {
+    HapticFeedback.lightImpact();
+    unawaited(_playDialTone(digit));
   }
 
   Future<void> _createContact() async {
@@ -134,28 +233,60 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     setState(() {});
   }
 
-  List<Map<String, dynamic>> get _matchingContacts {
-    final query = _number.replaceAll(RegExp(r'\D'), '');
-    if (query.length < 2) return const [];
+  List<Map<String, dynamic>> get _allMatchingContacts {
+    if (_number.isEmpty) return const [];
+    final source = _showStarredOnly
+        ? _deviceContacts.where((contact) => contact['starred'] == true || contact['starred'] == 'true').toList()
+        : _deviceContacts;
+    return DialerContactMatcher.search(
+      contacts: source,
+      query: _number,
+      limit: 1000,
+    );
+  }
 
-    // Android can return one saved number in multiple display formats.
-    // Deduplicate by normalized digits before showing suggestions.
-    final unique = <String, Map<String, dynamic>>{};
-    for (final contact in _deviceContacts) {
-      final rawNumber = (contact['number'] ?? '').toString();
-      final normalized = rawNumber.replaceAll(RegExp(r'\D'), '');
-      final name = (contact['name'] ?? '').toString();
-      if (normalized.isEmpty) continue;
-      if (!normalized.contains(query) &&
-          !name.toLowerCase().contains(_number.toLowerCase())) {
-        continue;
+  List<Map<String, dynamic>> get _matchingContacts {
+    final all = _allMatchingContacts;
+    return _showAllSuggestions ? all : all.take(3).toList(growable: false);
+  }
+
+  TextSpan _highlightMatch(String value, {required bool phoneNumber}) {
+    final query = phoneNumber
+        ? DialerContactMatcher.normalizePhone(_number)
+        : _number.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    if (query.isEmpty) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+    if (phoneNumber) {
+      final digits = DialerContactMatcher.normalizePhone(value);
+      final index = digits.indexOf(query);
+      if (index < 0) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+      var digitIndex = 0;
+      final spans = <TextSpan>[];
+      for (final char in value.split('')) {
+        if (RegExp(r'\d').hasMatch(char)) {
+          final matched = digitIndex >= index && digitIndex < index + query.length;
+          spans.add(TextSpan(text: char, style: TextStyle(color: matched ? const Color(0xFF20C879) : Colors.white60)));
+          digitIndex++;
+        } else {
+          spans.add(TextSpan(text: char, style: const TextStyle(color: Colors.white60)));
+        }
       }
-      unique.putIfAbsent(normalized, () => contact);
+      return TextSpan(children: spans);
     }
-    return unique.values.take(3).toList(growable: false);
+    final lower = value.toLowerCase();
+    final index = lower.indexOf(query);
+    if (index >= 0) {
+      return TextSpan(children: [
+        TextSpan(text: value.substring(0, index), style: const TextStyle(color: Colors.white)),
+        TextSpan(text: value.substring(index, index + query.length), style: const TextStyle(color: Color(0xFF20C879), fontWeight: FontWeight.w600)),
+        TextSpan(text: value.substring(index + query.length), style: const TextStyle(color: Colors.white)),
+      ]);
+    }
+    // A numeric query may be a T9 match. Mark the matched name as the result.
+    return TextSpan(text: value, style: const TextStyle(color: Color(0xFF20C879), fontWeight: FontWeight.w600));
   }
 
   void _appendDigit(String digit) {
+    _keyFeedback(digit);
     final characters = _numberController.text.split('');
     final selection = _numberController.selection;
     final start = selection.isValid ? selection.start : characters.length;
@@ -165,7 +296,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start + digit.length),
     );
-    setState(() {});
+    setState(() => _showAllSuggestions = false);
+    _loadSuggestedPhotos();
   }
 
   void _removeDigit() {
@@ -191,7 +323,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start),
     );
-    setState(() {});
+    setState(() => _showAllSuggestions = false);
+    _loadSuggestedPhotos();
   }
 
   Future<void> _startCall() async {
@@ -215,6 +348,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       _numberController.text = number;
       _numberController.selection = TextSelection.collapsed(offset: number.length);
       _selectedTab = 0;
+      _showAllSuggestions = false;
     });
   }
 
