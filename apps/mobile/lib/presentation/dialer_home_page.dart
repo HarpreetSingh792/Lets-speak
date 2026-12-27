@@ -48,10 +48,9 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     WidgetsBinding.instance.addObserver(this);
     _refreshDialerRole();
     _loadInitialDialNumber();
-    _loadDeviceContacts();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
-      if (event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
-      if (event is Map && event['event'] == 'callLogChanged') { _loadCallStats(); }
+      if (_permissionsRequestedThisSession && event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
+      if (_permissionsRequestedThisSession && event is Map && event['event'] == 'callLogChanged') { _loadCallStats(); }
       if (event is Map && event['event'] == 'dialIntent') {
         final number = event['number']?.toString() ?? '';
         if (number.isNotEmpty && mounted) _selectNumber(number);
@@ -63,7 +62,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshDialerRole();
-      _loadDeviceContacts();
+      if (_permissionsRequestedThisSession) {
+        _loadDeviceContacts();
+        _loadCallStats();
+      }
     }
   }
 
@@ -220,6 +222,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   }
 
   void _clearNumber() {
+    HapticFeedback.mediumImpact();
     _numberController.clear();
     setState(() => _showAllSuggestions = false);
   }
@@ -292,6 +295,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   }
 
   void _removeDigit() {
+    HapticFeedback.selectionClick();
     final characters = _numberController.text.split('');
     if (characters.isEmpty) return;
 
@@ -583,7 +587,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                                 backgroundImage: photo == null ? null : MemoryImage(photo),
                                                 child: photo == null
                                                     ? Text(
-                                                        name.isEmpty ? ' ' : name.characters.first.toUpperCase(),
+                                                        name.isEmpty ? ' ' : name.substring(0, 1).toUpperCase(),
                                                         style: const TextStyle(color: Color(0xFF7FE0AE), fontWeight: FontWeight.w600),
                                                       )
                                                     : null,
@@ -725,9 +729,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                       behavior: HitTestBehavior.opaque,
                       onTap: _number.isEmpty ? null : _removeDigit,
                       onLongPress: _number.isEmpty ? null : _clearNumber,
-                      child: const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                      child: const Semantics(
+                        button: true,
+                        label: 'Delete one digit. Hold to clear the entire number.',
+                        child: Padding(
+                          padding: EdgeInsets.all(12),
+                          child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                        ),
                       ),
                     ),
                   ],
