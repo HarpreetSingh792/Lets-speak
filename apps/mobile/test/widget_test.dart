@@ -57,7 +57,9 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'));
+    await tester.tap(find.byWidgetPredicate(
+      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+    ));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
@@ -74,13 +76,17 @@ void main() {
     await tester.pump();
 
     await tester.longPress(
-      find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'),
+      find.byWidgetPredicate(
+      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+    ),
     );
     await tester.pump();
 
     expect(find.text('805'), findsNothing);
     expect(
-      find.bySemanticsLabel('Delete one digit. Hold to clear the entire number.'),
+      find.byWidgetPredicate(
+      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+    ),
       findsNothing,
     );
   });
