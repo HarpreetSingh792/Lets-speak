@@ -204,6 +204,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     }
   }
 
+  void _toggleStarredFilter() {
+    setState(() {
+      _showStarredOnly = !_showStarredOnly;
+      _showAllSuggestions = false;
+    });
+    _loadSuggestedPhotos();
+  }
+
   Future<void> _playDialTone(String digit) async {
     try {
       await _telecom.invokeMethod<bool>('playDialTone', {'digit': digit});
@@ -454,7 +462,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             if (_selectedTab != 3)
               IconButton(
                 tooltip: _showStarredOnly ? 'Show all contacts' : 'Filter starred contacts',
-                onPressed: () => setState(() => _showStarredOnly = !_showStarredOnly),
+                onPressed: _toggleStarredFilter,
                 icon: Icon(
                   Icons.label_outline_rounded,
                   size: 25,
