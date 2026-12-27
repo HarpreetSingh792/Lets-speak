@@ -194,21 +194,22 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   DialerContactMatcher get _activeContactMatcher => _contactMatcher;
 
   Future<void> _loadSuggestedPhotos() async {
-    final candidates = _activeContactMatcher.findMatches(
-      query: _number,
-      limit: 1000,
-    );
+    final candidates = _activeContactMatcher.findMatches(query: _number, limit: 5);
     for (final contact in candidates) {
       final id = (contact['id'] ?? '').toString();
-      if (id.isEmpty || _contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) continue;
-      try {
-        final bytes = await _telecom.invokeMethod<Uint8List>('getContactPhoto', {'contactId': id});
-        if (mounted) setState(() => _contactPhotoCache[id] = bytes);
-      } catch (_) {
-        if (mounted) setState(() => _contactPhotoCache[id] = null);
-      } finally {
-        _photoLoadsInFlight.remove(id);
-      }
+      if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
+    }
+  }
+
+  Future<void> _loadContactPhoto(String id) async {
+    if (_contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) return;
+    try {
+      final bytes = await _telecom.invokeMethod<Uint8List>('getContactPhoto', {'contactId': id});
+      if (mounted) setState(() => _contactPhotoCache[id] = bytes);
+    } catch (_) {
+      if (mounted) setState(() => _contactPhotoCache[id] = null);
+    } finally {
+      _photoLoadsInFlight.remove(id);
     }
   }
 
@@ -577,7 +578,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       builder: (context, constraints) {
         final suggestionHeight = suggestions.isEmpty && !showNewContact
             ? 0.0
-            : (showNewContact ? 50.0 : (suggestions.length * 50.0).clamp(0.0, 190.0));
+            : (showNewContact ? 50.0 : (suggestions.length * 50.0).clamp(0.0, 190.0).toDouble());
         return Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
           child: Column(
@@ -631,6 +632,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                     final id = (contact['id'] ?? '').toString();
                                     final name = (contact['name'] ?? '').toString();
                                     final number = (contact['number'] ?? '').toString();
+                                    if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
                                     final photo = _contactPhotoCache[id];
                                     return SizedBox(
                                       height: 48,
