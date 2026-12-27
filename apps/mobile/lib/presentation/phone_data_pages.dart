@@ -200,7 +200,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                         final number = (row['number'] ?? '').toString();
                         final title = name.isNotEmpty ? name : number;
                         final subtitle = widget.isRecentCalls
-                            ? '${_callType(row['type'])}  •  ${_dateLabel(row['date'])}'
+                            ? '$number  •  ${_callType(row['type'])}  •  ${_dateLabel(row['date'])}'
                             : number;
                         return ListTile(
                           contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
@@ -209,7 +209,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                             radius: 21,
                             backgroundColor: const Color(0xFF242424),
                             child: Icon(
-                              widget.isRecentCalls ? Icons.call_outgoing_rounded : Icons.person_outline_rounded,
+                              widget.isRecentCalls ? Icons.call_rounded : Icons.person_outline_rounded,
                               color: Colors.white70,
                               size: 21,
                             ),
@@ -221,9 +221,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                             style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 16),
                           ),
                           subtitle: Text(
-                            widget.isRecentCalls
-                                ? '\${number}  •  \${_callType(row['type'])}  •  \${_dateLabel(row['date'])}'
-                                : number,
+                            subtitle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(color: Colors.white60, fontSize: 13),
