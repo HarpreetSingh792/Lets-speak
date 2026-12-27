@@ -286,6 +286,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
               ),
             if (_selectedTab != 3)
               PopupMenuButton<int>(
+                tooltip: 'More options',
                 icon: const Icon(Icons.more_vert, size: 27),
                 onSelected: (value) {
                   if (value == 1) {
