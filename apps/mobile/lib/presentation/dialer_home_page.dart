@@ -482,7 +482,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                       behavior: HitTestBehavior.opaque,
                                       onTap: _removeDigit,
                                       onLongPress: _clearNumber,
-                                      child: const Semantics(
+                                      child: Semantics(
                                         button: true,
                                         label: 'Delete one digit. Hold to clear the entire number.',
                                         child: Icon(
