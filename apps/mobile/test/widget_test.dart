@@ -11,6 +11,9 @@ void main() {
     expect(find.text('Dial'), findsNothing);
     expect(find.text('CallMind'), findsNothing);
     expect(find.byTooltip('Search contacts'), findsOneWidget);
+    expect(find.byTooltip('Video call'), findsNothing);
+    expect(find.byTooltip('Filter starred contacts'), findsNothing);
+    expect(find.textContaining('Show all'), findsNothing);
     expect(find.byType(EditableText), findsOneWidget);
 
     await tester.tap(find.byTooltip('AI Notes'));
