@@ -58,7 +58,13 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.byWidgetPredicate(
-      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+      (widget) =>
+          widget is GestureDetector &&
+          widget.onTap != null &&
+          widget.onLongPress != null &&
+          widget.child is Semantics &&
+          (widget.child as Semantics).properties.label ==
+              'Delete one digit. Hold to clear the entire number.',
     ));
     await tester.pump();
 
@@ -77,7 +83,13 @@ void main() {
 
     await tester.longPress(
       find.byWidgetPredicate(
-      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+      (widget) =>
+          widget is GestureDetector &&
+          widget.onTap != null &&
+          widget.onLongPress != null &&
+          widget.child is Semantics &&
+          (widget.child as Semantics).properties.label ==
+              'Delete one digit. Hold to clear the entire number.',
     ),
     );
     await tester.pump();
@@ -85,7 +97,13 @@ void main() {
     expect(find.text('805'), findsNothing);
     expect(
       find.byWidgetPredicate(
-      (widget) => widget is GestureDetector && widget.onTap != null && widget.onLongPress != null,
+      (widget) =>
+          widget is GestureDetector &&
+          widget.onTap != null &&
+          widget.onLongPress != null &&
+          widget.child is Semantics &&
+          (widget.child as Semantics).properties.label ==
+              'Delete one digit. Hold to clear the entire number.',
     ),
       findsNothing,
     );
