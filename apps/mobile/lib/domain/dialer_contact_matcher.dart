@@ -13,7 +13,8 @@ class DialerContactMatcher {
   static String normalizePhone(String value) {
     var digits = value.replaceAll(RegExp(r'\D'), '');
     // Treat +91 and 0-prefixed Indian numbers as the same national number.
-    if (digits.length == 12 && digits.startsWith('91')) {
+    if ((value.trim().startsWith('+91') && digits.length >= 3) ||
+        (digits.length == 12 && digits.startsWith('91'))) {
       digits = digits.substring(2);
     } else if (digits.length == 11 && digits.startsWith('0')) {
       digits = digits.substring(1);
