@@ -521,39 +521,45 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   Widget _numberKey(String digit, String letters) {
     return Expanded(
-      child: Center(
-        child: SizedBox(
-          width: 76,
-          height: 76,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => _appendDigit(digit),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  digit,
-                  style: const TextStyle(
-                    fontSize: 43,
-                    height: 1.05,
-                    fontWeight: FontWeight.w300,
-                    color: Colors.white,
-                  ),
-                ),
-                if (letters.isNotEmpty)
-                  Text(
-                    letters,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      height: 1.1,
-                      letterSpacing: 0.7,
-                      color: Colors.white60,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final keyHeight = constraints.maxHeight;
+          final digitSize = (keyHeight * 0.62).clamp(22.0, 43.0);
+          return Center(
+            child: SizedBox(
+              width: 76,
+              height: keyHeight,
+              child: InkWell(
+                onTap: () => _appendDigit(digit),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      digit,
+                      style: TextStyle(
+                        fontSize: digitSize,
+                        height: 1.0,
+                        fontWeight: FontWeight.w300,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
-              ],
+                    if (letters.isNotEmpty)
+                      Text(
+                        letters,
+                        style: TextStyle(
+                          fontSize: (keyHeight * 0.22).clamp(9.0, 14.0),
+                          height: 1.0,
+                          letterSpacing: 0.7,
+                          color: Colors.white60,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
