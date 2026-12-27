@@ -27,6 +27,29 @@ void main() {
       final results = DialerContactMatcher.search(contacts: contacts, query: '5284');
       expect(results.map((row) => row['name']), contains('Lavi'));
     });
+    test('matches any part of a phone number ignoring formatting and country code', () {
+      final results = DialerContactMatcher.search(
+        contacts: contacts,
+        query: '91 80542-57',
+      );
+      expect(results.map((row) => row['name']), contains('Mom'));
+    });
+
+    test('matches a middle substring of a national phone number', () {
+      final results = DialerContactMatcher.search(
+        contacts: contacts,
+        query: '54257',
+      );
+      expect(results.map((row) => row['name']), contains('Mom'));
+    });
+
+    test('T9 prefix match is ranked before a T9 substring match', () {
+      final results = DialerContactMatcher.search(
+        contacts: contacts,
+        query: '5284',
+      );
+      expect(results.first['name'], 'Lavi');
+    });
 
     test('ranks prefix matches before substring matches', () {
       final results = DialerContactMatcher.search(contacts: contacts, query: '805');
