@@ -37,12 +37,9 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   final Map<String, Uint8List?> _contactPhotoCache = {};
   final Set<String> _photoLoadsInFlight = {};
   Map<String, Map<String, int>> _callStats = {};
-  bool _showAllSuggestions = false;
-  bool _showStarredOnly = false;
   bool _permissionsRequestedThisSession = false;
   bool _contactsPermissionGranted = false;
   late DialerContactMatcher _contactMatcher = DialerContactMatcher(const []);
-  late DialerContactMatcher _starredContactMatcher = DialerContactMatcher(const []);
 
   @override
   void initState() {
@@ -192,18 +189,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   void _rebuildContactMatchers() {
     _contactMatcher = DialerContactMatcher(_deviceContacts);
-    _starredContactMatcher = DialerContactMatcher(
-      _deviceContacts.where((contact) => contact['starred'] == true || contact['starred'] == 'true'),
-    );
   }
 
-  DialerContactMatcher get _activeContactMatcher =>
-      _showStarredOnly ? _starredContactMatcher : _contactMatcher;
+  DialerContactMatcher get _activeContactMatcher => _contactMatcher;
 
   Future<void> _loadSuggestedPhotos() async {
     final candidates = _activeContactMatcher.findMatches(
       query: _number,
-      limit: _showAllSuggestions ? 1000 : 3,
+      limit: 1000,
     );
     for (final contact in candidates) {
       final id = (contact['id'] ?? '').toString();
@@ -217,14 +210,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
         _photoLoadsInFlight.remove(id);
       }
     }
-  }
-
-  void _toggleStarredFilter() {
-    setState(() {
-      _showStarredOnly = !_showStarredOnly;
-      _showAllSuggestions = false;
-    });
-    _loadSuggestedPhotos();
   }
 
   Future<void> _playDialTone(String digit) async {
@@ -261,7 +246,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void _clearNumber() {
     HapticFeedback.mediumImpact();
     _numberController.clear();
-    setState(() => _showAllSuggestions = false);
   }
 
   List<Map<String, dynamic>> get _allMatchingContacts {
@@ -269,10 +253,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     return _activeContactMatcher.findMatches(query: _number, limit: 1000);
   }
 
-  List<Map<String, dynamic>> get _matchingContacts {
-    final all = _allMatchingContacts;
-    return _showAllSuggestions ? all : all.take(3).toList(growable: false);
-  }
+  List<Map<String, dynamic>> get _matchingContacts => _allMatchingContacts;
 
   TextSpan _highlightMatch(String value, {required bool phoneNumber}) {
     final query = phoneNumber
@@ -353,7 +334,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start + digit.length),
     );
-    setState(() => _showAllSuggestions = false);
     _loadSuggestedPhotos();
   }
 
@@ -381,16 +361,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start),
     );
-    setState(() => _showAllSuggestions = false);
     _loadSuggestedPhotos();
   }
 
-  Future<void> _startCall() => _placeCall(video: false);
+  Future<void> _startCall() => _placeCall();
 
-  Future<void> _startVideoCall() => _placeCall(video: true);
-
-  Future<void> _placeCall({required bool video}) async {
-    if (_number.isEmpty || _isLaunchingCall) return;
+  Future<void> _placeCall({String? number}) async {
+    final targetNumber = (number ?? _number).trim();
+    if (targetNumber.isEmpty || _isLaunchingCall) return;
     if (!_isDefaultDialer) {
       _showMessage('Set CallMind as the default dialer before placing calls here.');
       return;
@@ -398,13 +376,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     setState(() => _isLaunchingCall = true);
     try {
       await _telecom.invokeMethod<bool>(
-        video ? 'placeVideoCall' : 'placeCall',
-        {'number': _number},
+        'placeCall',
+        {'number': targetNumber},
       );
     } on PlatformException catch (error) {
       if (mounted) {
         _showMessage(
-          error.message ?? (video ? 'Video calling is unavailable for this number or SIM.' : 'Unable to place this call.'),
+          error.message ?? 'Unable to place this call.',
         );
       }
     } finally {
@@ -412,12 +390,13 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     }
   }
 
+  void _callNumber(String number) => _placeCall(number: number);
+
   void _selectNumber(String number) {
     setState(() {
       _numberController.text = number;
       _numberController.selection = TextSelection.collapsed(offset: number.length);
       _selectedTab = 0;
-      _showAllSuggestions = false;
     });
   }
 
@@ -476,16 +455,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
               ),
             if (_selectedTab != 3)
               IconButton(
-                tooltip: _showStarredOnly ? 'Show all contacts' : 'Filter starred contacts',
-                onPressed: _toggleStarredFilter,
-                icon: Icon(
-                  Icons.label_outline_rounded,
-                  size: 25,
-                  color: _showStarredOnly ? const Color(0xFF20C879) : Colors.white,
-                ),
-              ),
-            if (_selectedTab != 3)
-              IconButton(
                 tooltip: 'Search contacts',
                 onPressed: () => setState(() => _selectedTab = 2),
                 icon: const Icon(Icons.search, size: 29),
@@ -534,8 +503,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             index: _selectedTab,
             children: [
               _buildKeypad(),
-              RecentCallsPage(onCall: _selectNumber),
-              ContactsPage(onCall: _selectNumber),
+              RecentCallsPage(onCall: _callNumber),
+              ContactsPage(onCall: _callNumber),
               widget.libraryBuilder(context),
             ],
           ),
@@ -601,16 +570,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   Widget _buildKeypad() {
     final suggestions = _matchingContacts;
-    final totalMatches = _allMatchingContacts.length;
     final hasAnySavedMatch = _contactMatcher.findMatches(query: _number, limit: 1).isNotEmpty;
     final showNewContact = _contactsPermissionGranted &&
-        !_showStarredOnly &&
         _number.replaceAll(RegExp(r'\D'), '').length >= 2 && !hasAnySavedMatch;
     return LayoutBuilder(
       builder: (context, constraints) {
         final suggestionHeight = suggestions.isEmpty && !showNewContact
             ? 0.0
-            : (showNewContact ? 50.0 : (_showAllSuggestions ? 190.0 : suggestions.length * 50.0 + (totalMatches > 3 ? 30.0 : 0.0)));
+            : (showNewContact ? 50.0 : (suggestions.length * 50.0).clamp(0.0, 190.0));
         return Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
           child: Column(
@@ -713,14 +680,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                   },
                                 ),
                               ),
-                              if (totalMatches > 3)
-                                SizedBox(
-                                  height: 30,
-                                  child: TextButton(
-                                    onPressed: () => setState(() => _showAllSuggestions = !_showAllSuggestions),
-                                    child: Text(_showAllSuggestions ? 'Show top matches' : 'Show all $totalMatches matches'),
-                                  ),
-                                ),
                             ],
                           ),
                         ),
@@ -754,8 +713,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                   contentPadding: EdgeInsets.zero,
                                 ),
                                 onChanged: (_) {
-                                  setState(() => _showAllSuggestions = false);
-                                  _loadSuggestedPhotos();
+                                                                _loadSuggestedPhotos();
                                 },
                               ),
                             ),
@@ -791,11 +749,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    IconButton(
-                      tooltip: 'Video call',
-                      onPressed: _number.isEmpty || _isLaunchingCall ? null : _startVideoCall,
-                      icon: const Icon(Icons.videocam_outlined, size: 28, color: Color(0xFF20C879)),
-                    ),
                     SizedBox(
                       width: 70,
                       height: 70,
