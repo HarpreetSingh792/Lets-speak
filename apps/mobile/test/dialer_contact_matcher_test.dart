@@ -6,6 +6,7 @@ void main() {
     test('ignores spaces, punctuation, +91 and leading zero', () {
       expect(DialerContactMatcher.normalizePhone('+91 80542-57274'), '8054257274');
       expect(DialerContactMatcher.normalizePhone('080542 57274'), '8054257274');
+      expect(DialerContactMatcher.normalizePhone('+91 80'), '80');
     });
   });
 
@@ -33,8 +34,29 @@ void main() {
     });
 
     test('ranks equal match classes by call frequency then recency', () {
-      final results = DialerContactMatcher.search(contacts: contacts, query: '11');
-      expect(results.first['name'], 'Lavi');
+      final rankedContacts = [
+        {'name': 'Frequent', 'number': '99911', 'callCount': 8, 'lastCalledAt': 100},
+        {'name': 'Recent', 'number': '88811', 'callCount': 8, 'lastCalledAt': 300},
+        {'name': 'Less frequent', 'number': '77711', 'callCount': 2, 'lastCalledAt': 900},
+      ];
+      final results = DialerContactMatcher.search(contacts: rankedContacts, query: '11');
+      expect(results.map((row) => row['name']).toList(), ['Recent', 'Frequent', 'Less frequent']);
+    });
+
+    test('pre-indexed matcher returns the same T9 results', () {
+      final matcher = DialerContactMatcher(contacts);
+      expect(matcher.findMatches(query: '5284').first['name'], 'Lavi');
+    });
+
+    test('deduplicates differently formatted versions of one number', () {
+      final duplicateContacts = [
+        {'name': 'Mom', 'number': '+91 80542 57274'},
+        {'name': 'Mom', 'number': '080542-57274'},
+      ];
+      expect(
+        DialerContactMatcher.search(contacts: duplicateContacts, query: '805').length,
+        1,
+      );
     });
 
     test('returns no suggestions for an empty query', () {
