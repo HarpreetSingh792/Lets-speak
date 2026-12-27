@@ -203,7 +203,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       _showStarredOnly ? _starredContactMatcher : _contactMatcher;
 
   Future<void> _loadSuggestedPhotos() async {
-    final candidates = _activeContactMatcher.findMatches(query: _number, limit: 3);
+    final candidates = _activeContactMatcher.findMatches(
+      query: _number,
+      limit: _showAllSuggestions ? 1000 : 3,
+    );
     for (final contact in candidates) {
       final id = (contact['id'] ?? '').toString();
       if (id.isEmpty || _contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) continue;
