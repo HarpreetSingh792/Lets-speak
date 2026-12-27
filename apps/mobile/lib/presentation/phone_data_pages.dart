@@ -224,14 +224,13 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                                   IconButton(
                                     tooltip: 'Edit contact',
                                     onPressed: row['id'] == null ? null : () async {
-                                      final messenger = ScaffoldMessenger.maybeOf(context);
                                       try {
                                         await _channel.invokeMethod<bool>('editContact', {'contactId': row['id'].toString()});
                                       } on PlatformException catch (error) {
-                                        if (messenger?.mounted != true) {
+                                        if (!context.mounted) {
                                           return;
                                         }
-                                        messenger!.showSnackBar(
+                                        ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(content: Text(error.message ?? 'Could not edit contact.')),
                                         );
                                       }
