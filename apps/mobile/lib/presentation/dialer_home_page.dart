@@ -134,17 +134,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       await _telecom.invokeMethod<bool>('requestDefaultDialer');
       await _refreshDialerRole();
       if (_isDefaultDialer) {
-        final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
-        final contactsGranted = permissions?['contacts'] ?? false;
-        final callLogGranted = permissions?['callLog'] ?? false;
         await _loadDeviceContacts();
-        if (mounted) {
-          _showMessage(
-            contactsGranted && callLogGranted
-                ? 'CallMind is default. Contacts and call history access granted.'
-                : 'CallMind is default. Enable Contacts and Call history permissions to sync your phone data.',
-          );
-        }
+        await _loadCallStats();
       } else if (mounted) {
         _showMessage('CallMind was not selected as the default dialer.');
       }
@@ -230,7 +221,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   void _clearNumber() {
     _numberController.clear();
-    setState(() {});
+    setState(() => _showAllSuggestions = false);
   }
 
   List<Map<String, dynamic>> get _allMatchingContacts {
@@ -286,7 +277,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   }
 
   void _appendDigit(String digit) {
-    _keyFeedback(digit);
+    if (digit != '+') _keyFeedback(digit);
     final characters = _numberController.text.split('');
     final selection = _numberController.selection;
     final start = selection.isValid ? selection.start : characters.length;
@@ -327,7 +318,11 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     _loadSuggestedPhotos();
   }
 
-  Future<void> _startCall() async {
+  Future<void> _startCall() => _placeCall(video: false);
+
+  Future<void> _startVideoCall() => _placeCall(video: true);
+
+  Future<void> _placeCall({required bool video}) async {
     if (_number.isEmpty || _isLaunchingCall) return;
     if (!_isDefaultDialer) {
       _showMessage('Set CallMind as the default dialer before placing calls here.');
@@ -335,9 +330,16 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     }
     setState(() => _isLaunchingCall = true);
     try {
-      await _telecom.invokeMethod<bool>('placeCall', {'number': _number});
+      await _telecom.invokeMethod<bool>(
+        video ? 'placeVideoCall' : 'placeCall',
+        {'number': _number},
+      );
     } on PlatformException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Unable to place this call.');
+      if (mounted) {
+        _showMessage(
+          error.message ?? (video ? 'Video calling is unavailable for this number or SIM.' : 'Unable to place this call.'),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLaunchingCall = false);
     }
@@ -399,17 +401,21 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                 )
               : null,
           actions: [
-            if (_selectedTab == 0 && _number.isNotEmpty)
+            if (_selectedTab != 3)
               IconButton(
-                tooltip: 'Add number to contacts',
-                onPressed: _saveNumberAsContact,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
+                tooltip: 'Add contact',
+                onPressed: _number.isEmpty ? _createContact : _saveNumberAsContact,
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 25),
               ),
-            if (_selectedTab == 2)
+            if (_selectedTab != 3)
               IconButton(
-                tooltip: 'Create contact',
-                onPressed: _createContact,
-                icon: const Icon(Icons.person_add_alt_1_outlined),
+                tooltip: _showStarredOnly ? 'Show all contacts' : 'Filter starred contacts',
+                onPressed: () => setState(() => _showStarredOnly = !_showStarredOnly),
+                icon: Icon(
+                  Icons.label_outline_rounded,
+                  size: 25,
+                  color: _showStarredOnly ? const Color(0xFF20C879) : Colors.white,
+                ),
               ),
             if (_selectedTab != 3)
               IconButton(
@@ -426,11 +432,26 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
             if (_selectedTab != 3)
               PopupMenuButton<int>(
                 tooltip: 'More options',
-                icon: const Icon(Icons.more_vert, size: 27),
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(Icons.more_vert, size: 27),
+                    Positioned(
+                      right: -2,
+                      top: 0,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF7A32),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 onSelected: (value) {
-                  if (value == 2) {
-                    _requestDialerRole();
-                  }
+                  if (value == 2) _requestDialerRole();
                 },
                 itemBuilder: (context) => [
                   if (!_isDefaultDialer)
