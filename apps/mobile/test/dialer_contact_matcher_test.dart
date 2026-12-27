@@ -44,11 +44,15 @@ void main() {
     });
 
     test('T9 prefix match is ranked before a T9 substring match', () {
+      final rankingContacts = [
+        {'name': 'Lavi', 'number': '11111', 'callCount': 1},
+        {'name': 'My Lavi', 'number': '22222', 'callCount': 99},
+      ];
       final results = DialerContactMatcher.search(
-        contacts: contacts,
+        contacts: rankingContacts,
         query: '5284',
       );
-      expect(results.first['name'], 'Lavi');
+      expect(results.map((row) => row['name']).toList(), ['Lavi', 'My Lavi']);
     });
 
     test('ranks prefix matches before substring matches', () {
