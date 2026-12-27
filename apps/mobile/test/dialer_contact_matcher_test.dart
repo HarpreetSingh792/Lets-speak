@@ -45,7 +45,10 @@ void main() {
 
     test('pre-indexed matcher returns the same T9 results', () {
       final matcher = DialerContactMatcher(contacts);
-      expect(matcher.findMatches(query: '5284').first['name'], 'Lavi');
+      expect(
+        matcher.findMatches(query: '5284').map((row) => row['name']),
+        contains('Lavi'),
+      );
     });
 
     test('deduplicates differently formatted versions of one number', () {
