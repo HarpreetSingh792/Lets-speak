@@ -67,6 +67,18 @@ class MainActivity : FlutterActivity() {
         events?.success(mapOf("event" to "contactsChanged"))
         // Also picks up a permission granted later from Android App info.
         registerCallLogObserver()
+        requestCallNotificationPermissionIfNeeded()
+    }
+
+    private fun requestCallNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT < 33 || !isDefaultDialer()) return
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) return
+        val preferences = getSharedPreferences("callmind_setup", Context.MODE_PRIVATE)
+        if (preferences.getBoolean("call_notifications_prompt_shown", false)) return
+        preferences.edit().putBoolean("call_notifications_prompt_shown", true).apply()
+        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7315)
     }
 
     override fun onDestroy() {
