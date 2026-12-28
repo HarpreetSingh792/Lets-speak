@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart' show EditableText, GestureDetector, ListView, Semantics;
 import 'package:flutter/services.dart' show TextSelection;
+import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
 
@@ -57,15 +58,7 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.byWidgetPredicate(
-      (widget) =>
-          widget is GestureDetector &&
-          widget.onTap != null &&
-          widget.onLongPress != null &&
-          widget.child is Semantics &&
-          (widget.child as Semantics).properties.label ==
-              'Delete one digit. Hold to clear the entire number.',
-    ));
+    await tester.tap(find.byIcon(Icons.backspace_outlined));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
@@ -82,29 +75,13 @@ void main() {
     await tester.pump();
 
     await tester.longPress(
-      find.byWidgetPredicate(
-      (widget) =>
-          widget is GestureDetector &&
-          widget.onTap != null &&
-          widget.onLongPress != null &&
-          widget.child is Semantics &&
-          (widget.child as Semantics).properties.label ==
-              'Delete one digit. Hold to clear the entire number.',
-    ),
+      find.byIcon(Icons.backspace_outlined),
     );
     await tester.pump();
 
     expect(find.text('805'), findsNothing);
     expect(
-      find.byWidgetPredicate(
-      (widget) =>
-          widget is GestureDetector &&
-          widget.onTap != null &&
-          widget.onLongPress != null &&
-          widget.child is Semantics &&
-          (widget.child as Semantics).properties.label ==
-              'Delete one digit. Hold to clear the entire number.',
-    ),
+      find.byIcon(Icons.backspace_outlined),
       findsNothing,
     );
   });
