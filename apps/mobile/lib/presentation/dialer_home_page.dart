@@ -777,6 +777,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                 ),
               ),
               SizedBox(
+                width: double.infinity,
                 height: 92,
                 child: Stack(
                   alignment: Alignment.center,
