@@ -775,6 +775,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                     ),
                     if (_number.isNotEmpty)
                       GestureDetector(
+                        key: const ValueKey('dialer-backspace'),
                         behavior: HitTestBehavior.opaque,
                         onTap: _removeDigit,
                         onLongPress: _clearNumber,
