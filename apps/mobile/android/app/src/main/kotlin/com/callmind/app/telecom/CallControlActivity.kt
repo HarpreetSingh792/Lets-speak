@@ -27,6 +27,7 @@ class CallControlActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        actionBar?.hide()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         readIntent(intent)
         if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
