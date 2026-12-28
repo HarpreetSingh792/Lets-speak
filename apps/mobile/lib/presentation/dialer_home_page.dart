@@ -640,7 +640,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                     final number = (contact['number'] ?? '').toString();
                                     if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
                                     final photo = _contactPhotoCache[id];
-                                    final contactKey = id.isNotEmpty ? id : number;
+                                    final contactKey = '${id}_$number';
                                     return Dismissible(
                                       key: ValueKey('dialer-suggestion-$contactKey'),
                                       direction: DismissDirection.horizontal,
