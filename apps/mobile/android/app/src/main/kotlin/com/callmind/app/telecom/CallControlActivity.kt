@@ -95,8 +95,8 @@ class CallControlActivity : Activity() {
     }
 
     private fun renderIncomingCall() {
-        window.statusBarColor = Color.BLACK
-        window.navigationBarColor = Color.BLACK
+        window.statusBarColor = Color.rgb(35, 18, 29)
+        window.navigationBarColor = Color.rgb(35, 18, 29)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
@@ -106,63 +106,50 @@ class CallControlActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(42), dp(28), dp(34))
-            setBackgroundColor(Color.BLACK)
-        }
-        val brand = TextView(this).apply {
-            text = "CALLMIND"
-            textSize = 13f
-            letterSpacing = 0.28f
-            setTextColor(green)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        }
-        root.addView(brand, LinearLayout.LayoutParams(-1, dp(30)))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
-
-        val avatar = TextView(this).apply {
-            val identity = contactName.ifBlank { number }
-            text = identity.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
-            textSize = 42f
-            setTextColor(Color.rgb(145, 238, 194))
-            typeface = Typeface.DEFAULT
-            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(18), dp(28), dp(28))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(21, 83, 58), Color.rgb(10, 42, 31))
-            ).apply {
+                intArrayOf(Color.rgb(30, 18, 29), Color.rgb(13, 20, 19), Color.rgb(26, 24, 31))
+            )
+        }
+        val topLabel = TextView(this).apply {
+            text = if (incomingActionPending) "Please wait…" else "Incoming call"
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        root.addView(topLabel, LinearLayout.LayoutParams(-1, dp(48)))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        val identity = contactName.ifBlank { number }.ifBlank { "Unknown caller" }
+        val avatar = TextView(this).apply {
+            text = identity.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            textSize = 44f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setStroke(dp(1), Color.argb(150, 66, 211, 146))
+                setColor(Color.rgb(72, 48, 75))
+                setStroke(dp(1), Color.argb(45, 255, 255, 255))
             }
         }
-        root.addView(avatar, LinearLayout.LayoutParams(dp(116), dp(116)))
-
-        val incomingLabel = TextView(this).apply {
-            text = if (incomingActionPending) "DECLINING CALL" else "INCOMING CALL"
-            textSize = 12f
-            letterSpacing = 0.18f
-            setTextColor(green)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(0, dp(34), 0, dp(12))
-        }
-        root.addView(incomingLabel, LinearLayout.LayoutParams(-1, -2))
+        root.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
 
         val title = TextView(this).apply {
-            text = contactName.ifBlank { if (number.isBlank()) "Unknown caller" else number }
-            textSize = 31f
+            text = identity
+            textSize = 34f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(0, 0, 0, dp(9))
+            setPadding(0, dp(26), 0, dp(6))
         }
         root.addView(title, LinearLayout.LayoutParams(-1, -2))
 
         val numberLabel = TextView(this).apply {
-            text = if (contactName.isNotBlank()) number else "SIM call"
+            text = if (contactName.isNotBlank() && number.isNotBlank()) number else "SIM call"
             textSize = 16f
-            setTextColor(Color.rgb(164, 170, 167))
+            setTextColor(Color.rgb(205, 199, 205))
             gravity = Gravity.CENTER
         }
         root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
@@ -173,19 +160,19 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         actions.addView(
-            incomingAction("Decline", true, Color.rgb(225, 65, 72), !incomingActionPending) {
+            incomingAction("Decline", true, Color.rgb(220, 65, 61), !incomingActionPending) {
                 val accepted = MainActivity.service?.rejectCurrentCall() == true
                 if (accepted) {
                     incomingActionPending = true
                     renderIncomingCall()
                 } else {
-                    Toast.makeText(this, "Call is no longer ringing. Refreshing call state.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Call is no longer ringing.", Toast.LENGTH_SHORT).show()
                 }
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         actions.addView(
-            incomingAction("Answer", false, Color.rgb(18, 167, 101), !incomingActionPending) {
+            incomingAction("Answer", false, Color.rgb(22, 171, 111), !incomingActionPending) {
                 val accepted = MainActivity.service?.answerCurrentCall() == true
                 if (accepted) {
                     incomingActionPending = true
@@ -243,62 +230,56 @@ class CallControlActivity : Activity() {
         val isMuted = service?.isMutedNow == true
         val isSpeaker = service?.isSpeakerEnabledNow == true
         val speakerSupported = service?.isSpeakerRouteSupportedNow == true
+        window.statusBarColor = Color.rgb(9, 17, 15)
+        window.navigationBarColor = Color.rgb(9, 17, 15)
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(22), dp(28), dp(22), dp(28))
-            setBackgroundColor(screenBackgroundColor)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(24), dp(28), dp(24), dp(24))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(9, 20, 17), Color.rgb(7, 13, 12), Color.rgb(12, 24, 19))
+            )
         }
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(22), dp(28), dp(22), dp(24))
-            background = glassBackground()
-        }
-        val brand = TextView(this).apply {
-            text = "CALLMIND"
-            textSize = 12f
-            letterSpacing = 0.2f
-            setTextColor(green)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-        }
-        val avatar = TextView(this).apply {
-            text = if (number.isBlank()) "?" else number.takeLast(2)
-            textSize = 27f
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
+        val avatarText = TextView(this).apply {
+            val identity = contactName.ifBlank { number }.ifBlank { "?" }
+            text = identity.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            textSize = 38f
+            setTextColor(Color.rgb(226, 255, 240))
             gravity = Gravity.CENTER
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.rgb(39, 75, 59))
-                setStroke(dp(1), Color.argb(120, 66, 211, 146))
+                setColor(Color.rgb(25, 76, 55))
+                setStroke(dp(1), Color.argb(110, 66, 211, 146))
             }
         }
-        val avatarHolder = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(22), 0, dp(12))
-            addView(avatar, LinearLayout.LayoutParams(dp(86), dp(86)))
-        }
+        root.addView(avatarText, LinearLayout.LayoutParams(dp(104), dp(104)).apply {
+            topMargin = dp(34)
+        })
+
         val title = TextView(this).apply {
             text = contactName.ifBlank { if (number.isBlank()) "Unknown caller" else number }
-            textSize = 25f
+            textSize = 29f
             setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, dp(8))
+            maxLines = 2
+            setPadding(0, dp(22), 0, dp(5))
         }
+        root.addView(title, LinearLayout.LayoutParams(-1, -2))
+
         val numberLabel = TextView(this).apply {
             text = number
             textSize = 15f
-            setTextColor(Color.LTGRAY)
+            setTextColor(Color.rgb(170, 181, 175))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(6))
             visibility = if (contactName.isBlank() || number.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         }
+        root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
+
         val status = TextView(this).apply {
             text = when (state) {
-                android.telecom.Call.STATE_RINGING -> "Incoming call"
                 android.telecom.Call.STATE_DIALING -> "Calling…"
                 android.telecom.Call.STATE_CONNECTING -> "Connecting…"
                 android.telecom.Call.STATE_ACTIVE -> "Connected"
@@ -306,55 +287,70 @@ class CallControlActivity : Activity() {
                 else -> "Call"
             }
             textSize = 15f
-            setTextColor(if (isHeld) green else Color.LTGRAY)
+            setTextColor(Color.rgb(170, 181, 175))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, dp(24))
+            setPadding(0, dp(8), 0, dp(18))
         }
-        card.addView(brand)
-        card.addView(avatarHolder)
-        card.addView(title)
-        card.addView(numberLabel)
-        card.addView(status)
+        root.addView(status, LinearLayout.LayoutParams(-1, -2))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
-        if (state == android.telecom.Call.STATE_RINGING) {
-            card.addView(button("Answer", { MainActivity.service?.answerCurrentCall(); finish() }, true), params())
-            card.addView(button("Decline", { MainActivity.service?.rejectCurrentCall(); finish() }), params())
-        } else {
-            val firstRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            firstRow.addView(button(if (isMuted) "Unmute" else "Mute", {
-                MainActivity.service?.toggleMute()
-            }, primary = isMuted), weightedParams())
-            firstRow.addView(button("Keypad", { showDtmfPad() }), weightedParams())
-            firstRow.addView(button(if (isSpeaker) "Speaker on" else "Speaker", {
-                MainActivity.service?.toggleSpeaker()
-            }, primary = isSpeaker, enabled = speakerSupported), weightedParams())
-            card.addView(firstRow)
-
-            val secondRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER
-            }
-            secondRow.addView(button(if (isHeld) "Resume" else "Hold", {
-                MainActivity.service?.toggleHold()
-            }, primary = isHeld), weightedParams())
-            secondRow.addView(button("Record", {}, enabled = false), weightedParams())
-            secondRow.addView(button("Noise reduction", {}, enabled = false), weightedParams())
-            card.addView(secondRow)
-            card.addView(button("End call", { MainActivity.service?.endCurrentCall(); finish() }, primary = true), params())
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
         }
+        val firstRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        firstRow.addView(button(if (isMuted) "Unmute" else "Mute", {
+            MainActivity.service?.toggleMute()
+            renderActiveCall()
+        }, primary = isMuted), weightedParams())
+        firstRow.addView(button("Keypad", { showDtmfPad() }), weightedParams())
+        firstRow.addView(button(if (isSpeaker) "Speaker on" else "Speaker", {
+            MainActivity.service?.toggleSpeaker()
+            renderActiveCall()
+        }, primary = isSpeaker, enabled = speakerSupported), weightedParams())
+        controls.addView(firstRow)
+
+        val secondRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        secondRow.addView(button(if (isHeld) "Resume" else "Hold", {
+            MainActivity.service?.toggleHold()
+            renderActiveCall()
+        }, primary = isHeld), weightedParams())
+        secondRow.addView(button("Record", {}, enabled = false), weightedParams())
+        secondRow.addView(button("Noise control", {}, enabled = false), weightedParams())
+        controls.addView(secondRow)
+        root.addView(controls, LinearLayout.LayoutParams(-1, -2))
+
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        val endCall = Button(this).apply {
+            text = "End call"
+            isAllCaps = false
+            textSize = 17f
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(32).toFloat()
+                setColor(Color.rgb(211, 57, 57))
+            }
+            setOnClickListener { MainActivity.service?.endCurrentCall(); finish() }
+        }
+        root.addView(endCall, LinearLayout.LayoutParams(-1, dp(60)).apply {
+            bottomMargin = dp(16)
+        })
 
         val capabilityNote = TextView(this).apply {
-            text = "Recording and call noise reduction are unavailable for this SIM call on this Android build. Speaker routing is disabled if Android does not report a supported speaker route. Android does not expose a supported two-way call-audio capture or third-party uplink noise-control API here."
+            text = "Call recording and noise control aren't supported for this SIM call on this device."
             textSize = 11f
-            setTextColor(Color.LTGRAY)
+            setTextColor(Color.rgb(133, 148, 140))
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(18), dp(10), 0)
+            setPadding(dp(8), 0, dp(8), dp(8))
         }
-        card.addView(capabilityNote)
-        root.addView(card, LinearLayout.LayoutParams(-1, -2))
+        root.addView(capabilityNote, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
     }
 
