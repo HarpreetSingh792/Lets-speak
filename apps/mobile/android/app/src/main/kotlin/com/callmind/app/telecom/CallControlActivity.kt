@@ -81,6 +81,143 @@ class CallControlActivity : Activity() {
     }
 
     private fun render() {
+        if (state == android.telecom.Call.STATE_RINGING) {
+            renderIncomingCall()
+            return
+        }
+        renderActiveCall()
+    }
+
+    private fun renderIncomingCall() {
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        window.addFlags(
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        )
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(28), dp(42), dp(28), dp(34))
+            setBackgroundColor(Color.BLACK)
+        }
+        val brand = TextView(this).apply {
+            text = "CALLMIND"
+            textSize = 13f
+            letterSpacing = 0.28f
+            setTextColor(green)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        }
+        root.addView(brand, LinearLayout.LayoutParams(-1, dp(30)))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        val avatar = TextView(this).apply {
+            val identity = contactName.ifBlank { number }
+            text = identity.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+            textSize = 42f
+            setTextColor(Color.rgb(145, 238, 194))
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.CENTER
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(21, 83, 58), Color.rgb(10, 42, 31))
+            ).apply {
+                shape = GradientDrawable.OVAL
+                setStroke(dp(1), Color.argb(150, 66, 211, 146))
+            }
+        }
+        root.addView(avatar, LinearLayout.LayoutParams(dp(116), dp(116)))
+
+        val incomingLabel = TextView(this).apply {
+            text = "INCOMING CALL"
+            textSize = 12f
+            letterSpacing = 0.18f
+            setTextColor(green)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(34), 0, dp(12))
+        }
+        root.addView(incomingLabel, LinearLayout.LayoutParams(-1, -2))
+
+        val title = TextView(this).apply {
+            text = contactName.ifBlank { if (number.isBlank()) "Unknown caller" else number }
+            textSize = 31f
+            setTextColor(Color.WHITE)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            maxLines = 2
+            setPadding(0, 0, 0, dp(9))
+        }
+        root.addView(title, LinearLayout.LayoutParams(-1, -2))
+
+        val numberLabel = TextView(this).apply {
+            text = if (contactName.isNotBlank()) number else "SIM call"
+            textSize = 16f
+            setTextColor(Color.rgb(164, 170, 167))
+            gravity = Gravity.CENTER
+        }
+        root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(
+            incomingAction("Decline", "×", Color.rgb(225, 65, 72)) {
+                MainActivity.service?.rejectCurrentCall()
+                finish()
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        actions.addView(
+            incomingAction("Answer", "☎", Color.rgb(18, 167, 101)) {
+                MainActivity.service?.answerCurrentCall()
+                finish()
+            },
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+        setContentView(root)
+    }
+
+    private fun incomingAction(
+        label: String,
+        symbol: String,
+        color: Int,
+        action: () -> Unit
+    ): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { action() }
+
+        val icon = TextView(this@CallControlActivity).apply {
+            text = symbol
+            textSize = if (symbol == "☎") 31f else 38f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(color)
+            }
+        }
+        addView(icon, LinearLayout.LayoutParams(dp(78), dp(78)))
+        val caption = TextView(this@CallControlActivity).apply {
+            text = label
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        }
+        addView(caption, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun renderActiveCall() {
         val service = MainActivity.service
         val isHeld = state == android.telecom.Call.STATE_HOLDING
         val isMuted = service?.isMutedNow == true
