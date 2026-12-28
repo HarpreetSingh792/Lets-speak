@@ -640,12 +640,38 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                     final number = (contact['number'] ?? '').toString();
                                     if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
                                     final photo = _contactPhotoCache[id];
-                                    return SizedBox(
-                                      height: 48,
-                                      child: InkWell(
-                                        onTap: () => _selectNumber(number),
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: Padding(
+                                    final contactKey = id.isNotEmpty ? id : number;
+                                    return Dismissible(
+                                      key: ValueKey('dialer-suggestion-$contactKey'),
+                                      direction: DismissDirection.horizontal,
+                                      background: Container(
+                                        alignment: Alignment.centerLeft,
+                                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF123D2B),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 23),
+                                      ),
+                                      secondaryBackground: Container(
+                                        alignment: Alignment.centerRight,
+                                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF123D2B),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 23),
+                                      ),
+                                      confirmDismiss: (_) async {
+                                        if (number.isNotEmpty) _callNumber(number);
+                                        return false;
+                                      },
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: InkWell(
+                                          onTap: () => _selectNumber(number),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 8),
                                           child: Row(
                                             children: [
@@ -681,6 +707,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                                 ),
                                               ),
                                             ],
+                                          ),
                                           ),
                                         ),
                                       ),
@@ -751,8 +778,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
               ),
               SizedBox(
                 height: 92,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                child: Stack(
+                  alignment: Alignment.center,
                   children: [
                     SizedBox(
                       width: 70,
@@ -777,22 +804,19 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                       ),
                     ),
                     if (_number.isNotEmpty)
-                      GestureDetector(
-                        key: const ValueKey('dialer-backspace'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: _removeDigit,
-                        onLongPress: _clearNumber,
-                        child: Semantics(
-                          button: true,
-                          label: 'Delete one digit. Hold to clear the entire number.',
+                      Positioned(
+                        right: 8,
+                        child: GestureDetector(
+                          key: const ValueKey('dialer-backspace'),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _removeDigit,
+                          onLongPress: _clearNumber,
                           child: const Padding(
                             padding: EdgeInsets.all(12),
                             child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
                           ),
                         ),
-                      )
-                    else
-                      const SizedBox(width: 48),
+                      ),
                   ],
                 ),
               ),
