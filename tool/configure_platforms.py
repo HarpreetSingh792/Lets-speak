@@ -11,13 +11,13 @@ if manifest.exists():
 
     # Keep this script safe to run repeatedly in every CI job.
     content = re.sub(
-        r'\s*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG)"\s*/>',
+        r'\s*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG|POST_NOTIFICATIONS|USE_FULL_SCREEN_INTENT)"\s*/>',
         "",
         content,
     )
     permissions = "".join(
         f'    <uses-permission android:name="android.permission.{permission}" />\n'
-        for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG")
+        for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG", "POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT")
     )
     content = content.replace("<application", permissions + "    <application", 1)
 
@@ -36,6 +36,12 @@ if manifest.exists():
     )
     content = re.sub(
         r'\s*<service\s+android:name="[^"]*CallMindInCallService".*?</service>',
+        "",
+        content,
+        flags=re.S,
+    )
+    content = re.sub(
+        r'\s*<receiver\s+android:name="[^"]*CallActionReceiver".*?</receiver>',
         "",
         content,
         flags=re.S,
@@ -63,6 +69,7 @@ if manifest.exists():
         </activity>
         <activity android:name=".telecom.CallControlActivity" android:exported="false"
             android:showWhenLocked="true" android:turnScreenOn="true" android:launchMode="singleTop" />
+        <receiver android:name=".telecom.CallActionReceiver" android:exported="false" />
         <service android:name=".telecom.CallMindInCallService"
             android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">
             <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true" />
