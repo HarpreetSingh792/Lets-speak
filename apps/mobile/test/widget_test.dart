@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show EditableText, GestureDetector, ListView, Semantics;
+import 'package:flutter/widgets.dart' show EditableText, ListView;
 import 'package:flutter/services.dart' show TextSelection;
 import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
@@ -45,8 +45,6 @@ void main() {
   });
 
   testWidgets('backspace deletes the character before the cursor', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await tester.pumpWidget(const CallMindApp());
 
     await tester.tap(find.text('2').first);
@@ -65,8 +63,6 @@ void main() {
   });
 
   testWidgets('holding backspace clears the entire dial field', (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await tester.pumpWidget(const CallMindApp());
 
     await tester.tap(find.text('8').first);
