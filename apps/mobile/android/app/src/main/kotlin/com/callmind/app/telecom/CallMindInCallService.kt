@@ -181,12 +181,19 @@ class CallMindInCallService : InCallService() {
         )
     }
 
-    fun answerCurrentCall() {
-        active?.answer(VideoProfile.STATE_AUDIO_ONLY)
+    fun answerCurrentCall(): Boolean {
+        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
+        if (call == null || call.state != Call.STATE_RINGING) return false
+        call.answer(VideoProfile.STATE_AUDIO_ONLY)
+        return true
     }
 
-    fun rejectCurrentCall() {
-        active?.reject(false, null)
+    fun rejectCurrentCall(): Boolean {
+        // Prefer the actual ringing call rather than a stale previously-active call.
+        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
+        if (call == null || call.state != Call.STATE_RINGING) return false
+        call.reject(false, null)
+        return true
     }
 
     fun endCurrentCall() {
