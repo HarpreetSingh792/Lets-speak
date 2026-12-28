@@ -11,6 +11,8 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.ImageView
+import android.widget.Toast
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.callmind.app.MainActivity
@@ -19,6 +21,7 @@ class CallControlActivity : Activity() {
     private var number = ""
     private var contactName = ""
     private var state = -1
+    private var incomingActionPending = false
     private val green = Color.rgb(66, 211, 146)
     private val screenBackgroundColor = Color.rgb(10, 17, 16)
 
@@ -44,6 +47,7 @@ class CallControlActivity : Activity() {
         number = intent.getStringExtra("number").orEmpty()
         contactName = intent.getStringExtra("contactName").orEmpty()
         state = intent.getIntExtra("state", -1)
+        incomingActionPending = state == android.telecom.Call.STATE_DISCONNECTING
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -81,7 +85,9 @@ class CallControlActivity : Activity() {
     }
 
     private fun render() {
-        if (state == android.telecom.Call.STATE_RINGING) {
+        if (state == android.telecom.Call.STATE_RINGING ||
+            state == android.telecom.Call.STATE_DISCONNECTING
+        ) {
             renderIncomingCall()
             return
         }
@@ -132,7 +138,7 @@ class CallControlActivity : Activity() {
         root.addView(avatar, LinearLayout.LayoutParams(dp(116), dp(116)))
 
         val incomingLabel = TextView(this).apply {
-            text = "INCOMING CALL"
+            text = if (incomingActionPending) "DECLINING CALL" else "INCOMING CALL"
             textSize = 12f
             letterSpacing = 0.18f
             setTextColor(green)
@@ -167,16 +173,25 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         actions.addView(
-            incomingAction("Decline", "×", Color.rgb(225, 65, 72)) {
-                MainActivity.service?.rejectCurrentCall()
-                finish()
+            incomingAction("Decline", true, Color.rgb(225, 65, 72), !incomingActionPending) {
+                val accepted = MainActivity.service?.rejectCurrentCall() == true
+                if (accepted) {
+                    incomingActionPending = true
+                    renderIncomingCall()
+                } else {
+                    Toast.makeText(this, "Call is no longer ringing. Refreshing call state.", Toast.LENGTH_SHORT).show()
+                }
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         actions.addView(
-            incomingAction("Answer", "☎", Color.rgb(18, 167, 101)) {
-                MainActivity.service?.answerCurrentCall()
-                finish()
+            incomingAction("Answer", false, Color.rgb(18, 167, 101), !incomingActionPending) {
+                val accepted = MainActivity.service?.answerCurrentCall() == true
+                if (accepted) {
+                    incomingActionPending = true
+                } else {
+                    Toast.makeText(this, "Call is no longer ringing.", Toast.LENGTH_SHORT).show()
+                }
             },
             LinearLayout.LayoutParams(0, -2, 1f)
         )
@@ -186,27 +201,31 @@ class CallControlActivity : Activity() {
 
     private fun incomingAction(
         label: String,
-        symbol: String,
+        decline: Boolean,
         color: Int,
+        enabled: Boolean,
         action: () -> Unit
     ): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { action() }
+        isClickable = enabled
+        isFocusable = enabled
+        alpha = if (enabled) 1f else 0.55f
+        setOnClickListener { if (enabled) action() }
 
-        val icon = TextView(this@CallControlActivity).apply {
-            text = symbol
-            textSize = if (symbol == "☎") 31f else 38f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+        val icon = ImageView(this@CallControlActivity).apply {
+            setImageResource(android.R.drawable.sym_action_call)
+            setColorFilter(Color.WHITE)
+            rotation = if (decline) 135f else 0f
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(color)
             }
+            setPadding(dp(22), dp(22), dp(22), dp(22))
+            contentDescription = label
         }
-        addView(icon, LinearLayout.LayoutParams(dp(78), dp(78)))
+        addView(icon, LinearLayout.LayoutParams(dp(74), dp(74)))
         val caption = TextView(this@CallControlActivity).apply {
             text = label
             textSize = 14f
