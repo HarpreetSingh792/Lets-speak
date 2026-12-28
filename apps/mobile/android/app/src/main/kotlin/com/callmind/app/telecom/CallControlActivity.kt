@@ -189,6 +189,7 @@ class CallControlActivity : Activity() {
                 val accepted = MainActivity.service?.answerCurrentCall() == true
                 if (accepted) {
                     incomingActionPending = true
+                    renderIncomingCall()
                 } else {
                     Toast.makeText(this, "Call is no longer ringing.", Toast.LENGTH_SHORT).show()
                 }
