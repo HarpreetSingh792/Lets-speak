@@ -777,47 +777,52 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                 ),
               ),
               SizedBox(
-                width: double.infinity,
                 height: 92,
-                child: Stack(
-                  alignment: Alignment.center,
+                child: Row(
                   children: [
-                    SizedBox(
-                      width: 70,
-                      height: 70,
-                      child: FilledButton(
-                        onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: const Color(0xFF12A765),
-                          disabledBackgroundColor: const Color(0xFF12A765),
-                          foregroundColor: Colors.white,
-                          shape: const CircleBorder(),
-                          padding: EdgeInsets.zero,
-                          elevation: 0,
-                        ),
-                        child: _isLaunchingCall
-                            ? const SizedBox(
-                                width: 22,
-                                height: 22,
-                                child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.call_rounded, size: 34),
-                      ),
-                    ),
-                    if (_number.isNotEmpty)
-                      Positioned(
-                        right: 8,
-                        child: GestureDetector(
-                          key: const ValueKey('dialer-backspace'),
-                          behavior: HitTestBehavior.opaque,
-                          onTap: _removeDigit,
-                          onLongPress: _clearNumber,
-                          child: const Padding(
-                            padding: EdgeInsets.all(12),
-                            child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                    const Expanded(child: SizedBox.shrink()),
+                    Expanded(
+                      child: Center(
+                        child: SizedBox(
+                          width: 70,
+                          height: 70,
+                          child: FilledButton(
+                            onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF12A765),
+                              disabledBackgroundColor: const Color(0xFF12A765),
+                              foregroundColor: Colors.white,
+                              shape: const CircleBorder(),
+                              padding: EdgeInsets.zero,
+                              elevation: 0,
+                            ),
+                            child: _isLaunchingCall
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.call_rounded, size: 34),
                           ),
                         ),
                       ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: _number.isNotEmpty
+                            ? GestureDetector(
+                                key: const ValueKey('dialer-backspace'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _removeDigit,
+                                onLongPress: _clearNumber,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
                   ],
                 ),
               ),
