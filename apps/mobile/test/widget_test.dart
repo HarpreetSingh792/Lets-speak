@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' show EditableText, ListView;
+import 'package:flutter/widgets.dart' show EditableText, ListView, ValueKey;
 import 'package:flutter/services.dart' show TextSelection;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
@@ -7,12 +7,16 @@ void main() {
   testWidgets('opens the dialer and preserves the AI audio workspace', (tester) async {
     await tester.pumpWidget(const CallMindApp());
 
-    expect(find.text('CallMind'), findsOneWidget);
-    expect(find.text('Dial'), findsOneWidget);
-    expect(find.text('Keypad'), findsNothing);
-    expect(find.text('Enter number'), findsOneWidget);
+    expect(find.text('Keypad'), findsOneWidget);
+    expect(find.text('Dial'), findsNothing);
+    expect(find.text('CallMind'), findsNothing);
+    expect(find.byTooltip('Search contacts'), findsOneWidget);
+    expect(find.byTooltip('Video call'), findsNothing);
+    expect(find.byTooltip('Filter starred contacts'), findsNothing);
+    expect(find.textContaining('Show all'), findsNothing);
+    expect(find.byType(EditableText), findsOneWidget);
 
-    await tester.tap(find.text('AI Notes'));
+    await tester.tap(find.byTooltip('AI Notes'));
     // Recents and Contacts keep indeterminate loading indicators alive in the IndexedStack.
     // pumpAndSettle waits forever for those animations; advance the tab transition instead.
     await tester.pump(const Duration(milliseconds: 400));
@@ -51,9 +55,41 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.byTooltip('Tap to delete. Hold to clear all.'));
+    await tester.tap(find.byKey(const ValueKey('dialer-backspace')));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
   });
+
+  testWidgets('holding backspace clears the entire dial field', (tester) async {
+    await tester.pumpWidget(const CallMindApp());
+
+    await tester.tap(find.text('8').first);
+    await tester.tap(find.text('0').first);
+    await tester.tap(find.text('5').first);
+    await tester.pump();
+
+    await tester.longPress(
+      find.byKey(const ValueKey('dialer-backspace')),
+    );
+    await tester.pump();
+
+    expect(find.text('805'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('dialer-backspace')),
+      findsNothing,
+    );
+  });
+  testWidgets('long-pressing zero inserts a plus sign', (tester) async {
+    await tester.pumpWidget(const CallMindApp());
+
+    await tester.longPress(find.text('0').first);
+    await tester.pump();
+
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText).first).controller.text,
+      '+',
+    );
+  });
+
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'phone_data_pages.dart';
+import '../domain/dialer_contact_matcher.dart';
 
 /// Familiar Android dialer surface. CallMind's AI workspace is intentionally
 /// kept behind a separate tab and retains its own glass visual identity.
@@ -15,7 +16,6 @@ class CallMindDialerPage extends StatefulWidget {
 }
 
 class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBindingObserver {
-  static const _green = Color(0xFF42D392);
   static const _digits = <String>[
     '1', '2', '3',
     '4', '5', '6',
@@ -34,16 +34,23 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   bool _isDefaultDialer = false;
   StreamSubscription<dynamic>? _callEvents;
   List<Map<String, dynamic>> _deviceContacts = [];
+  final Map<String, Uint8List?> _contactPhotoCache = {};
+  final Set<String> _photoLoadsInFlight = {};
+  Map<String, Map<String, int>> _callStats = {};
+  bool _permissionsRequestedThisSession = false;
+  bool _contactsPermissionGranted = false;
+  late DialerContactMatcher _contactMatcher = DialerContactMatcher(const []);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _numberController.addListener(_handleNumberControllerChanged);
     _refreshDialerRole();
     _loadInitialDialNumber();
-    _loadDeviceContacts();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
-      if (event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
+      if (_permissionsRequestedThisSession && event is Map && event['event'] == 'contactsChanged') { _loadDeviceContacts(); }
+      if (_permissionsRequestedThisSession && event is Map && event['event'] == 'callLogChanged') { _loadCallStats(); }
       if (event is Map && event['event'] == 'dialIntent') {
         final number = event['number']?.toString() ?? '';
         if (number.isNotEmpty && mounted) _selectNumber(number);
@@ -55,7 +62,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _refreshDialerRole();
-      _loadDeviceContacts();
+      if (_permissionsRequestedThisSession) {
+        _loadDeviceContacts();
+        _loadCallStats();
+      }
     }
   }
 
@@ -68,10 +78,71 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
 
   Future<void> _refreshDialerRole() async {
     try {
+      final wasDefaultDialer = _isDefaultDialer;
       final held = await _telecom.invokeMethod<bool>('isDefaultDialer') ?? false;
       if (mounted) setState(() => _isDefaultDialer = held);
+
+      // Contacts are useful even before CallMind becomes the default dialer.
+      // Call-log access is requested separately by Android only when the
+      // app holds the dialer role, as required by Android permission policy.
+      if (!_permissionsRequestedThisSession || (held && !wasDefaultDialer)) {
+        _permissionsRequestedThisSession = true;
+        await _requestPhoneDataPermissions();
+      }
     } on PlatformException catch (_) {
       if (mounted) setState(() => _isDefaultDialer = false);
+      if (!_permissionsRequestedThisSession) {
+        _permissionsRequestedThisSession = true;
+        await _requestPhoneDataPermissions();
+      }
+    }
+  }
+
+  Future<void> _requestPhoneDataPermissions() async {
+    try {
+      final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
+      if (mounted) {
+        setState(() {
+          _contactsPermissionGranted = permissions?['contacts'] == true;
+        });
+      }
+      if (permissions?['contacts'] == true) await _loadDeviceContacts();
+      if (permissions?['callLog'] == true) await _loadCallStats();
+    } on PlatformException catch (error) {
+      if (mounted) _showMessage(error.message ?? 'Phone data permissions were not granted.');
+    }
+  }
+
+  Future<void> _loadCallStats() async {
+    try {
+      final rows = await _telecom.invokeListMethod<dynamic>('getRecentCalls') ?? [];
+      final stats = <String, Map<String, int>>{};
+      for (final raw in rows.whereType<Map>()) {
+        final row = Map<String, dynamic>.from(raw);
+        final key = DialerContactMatcher.normalizePhone((row['number'] ?? '').toString());
+        if (key.isEmpty) continue;
+        final current = stats.putIfAbsent(key, () => {'count': 0, 'last': 0});
+        current['count'] = (current['count'] ?? 0) + 1;
+        final date = (row['date'] as num?)?.toInt() ?? 0;
+        if (date > (current['last'] ?? 0)) current['last'] = date;
+      }
+      if (!mounted) return;
+      setState(() {
+        _callStats = stats;
+        _deviceContacts = _deviceContacts.map((contact) {
+          final key = DialerContactMatcher.normalizePhone((contact['number'] ?? '').toString());
+          final stat = stats[key];
+          return {
+            ...contact,
+            'callCount': stat?['count'] ?? 0,
+            'lastCalledAt': stat?['last'] ?? 0,
+          };
+        }).toList(growable: false);
+        _rebuildContactMatchers();
+      });
+      _loadSuggestedPhotos();
+    } catch (_) {
+      // Call history is optional; number and name matching still work.
     }
   }
 
@@ -80,17 +151,8 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       await _telecom.invokeMethod<bool>('requestDefaultDialer');
       await _refreshDialerRole();
       if (_isDefaultDialer) {
-        final permissions = await _telecom.invokeMapMethod<String, bool>('requestDataPermissions');
-        final contactsGranted = permissions?['contacts'] ?? false;
-        final callLogGranted = permissions?['callLog'] ?? false;
         await _loadDeviceContacts();
-        if (mounted) {
-          _showMessage(
-            contactsGranted && callLogGranted
-                ? 'CallMind is default. Contacts and call history access granted.'
-                : 'CallMind is default. Enable Contacts and Call history permissions to sync your phone data.',
-          );
-        }
+        await _loadCallStats();
       } else if (mounted) {
         _showMessage('CallMind was not selected as the default dialer.');
       }
@@ -99,17 +161,76 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     }
   }
 
+  void _handleNumberControllerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _loadSuggestedPhotos();
+  }
+
   String get _number => _numberController.text.trim();
 
   Future<void> _loadDeviceContacts() async {
     try {
       final rows = await _telecom.invokeListMethod<dynamic>('getContacts') ?? [];
       if (!mounted) return;
-      setState(() => _deviceContacts = rows.whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row)).toList());
+      setState(() {
+        _contactsPermissionGranted = true;
+        _deviceContacts = rows.whereType<Map>().map((row) {
+          final contact = Map<String, dynamic>.from(row);
+          final key = DialerContactMatcher.normalizePhone((contact['number'] ?? '').toString());
+          final stat = _callStats[key];
+          return {
+            ...contact,
+            'callCount': stat?['count'] ?? 0,
+            'lastCalledAt': stat?['last'] ?? 0,
+          };
+        }).toList(growable: false);
+        _rebuildContactMatchers();
+      });
+      _loadSuggestedPhotos();
     } catch (_) {
-      // Contact suggestions remain unavailable until the user grants permission.
+      // The keypad remains fully usable when Contacts permission is denied.
+      if (mounted) setState(() => _contactsPermissionGranted = false);
     }
+  }
+
+  void _rebuildContactMatchers() {
+    _contactMatcher = DialerContactMatcher(_deviceContacts);
+  }
+
+  DialerContactMatcher get _activeContactMatcher => _contactMatcher;
+
+  Future<void> _loadSuggestedPhotos() async {
+    final candidates = _activeContactMatcher.findMatches(query: _number, limit: 5);
+    for (final contact in candidates) {
+      final id = (contact['id'] ?? '').toString();
+      if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
+    }
+  }
+
+  Future<void> _loadContactPhoto(String id) async {
+    if (_contactPhotoCache.containsKey(id) || !_photoLoadsInFlight.add(id)) return;
+    try {
+      final bytes = await _telecom.invokeMethod<Uint8List>('getContactPhoto', {'contactId': id});
+      if (mounted) setState(() => _contactPhotoCache[id] = bytes);
+    } catch (_) {
+      if (mounted) setState(() => _contactPhotoCache[id] = null);
+    } finally {
+      _photoLoadsInFlight.remove(id);
+    }
+  }
+
+  Future<void> _playDialTone(String digit) async {
+    try {
+      await _telecom.invokeMethod<bool>('playDialTone', {'digit': digit});
+    } catch (_) {
+      // Haptics and keypad entry still work if the device tone provider is unavailable.
+    }
+  }
+
+  void _keyFeedback(String digit) {
+    HapticFeedback.lightImpact();
+    unawaited(_playDialTone(digit));
   }
 
   Future<void> _createContact() async {
@@ -131,21 +252,87 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   }
 
   void _clearNumber() {
+    HapticFeedback.mediumImpact();
     _numberController.clear();
-    setState(() {});
   }
 
-  List<Map<String, dynamic>> get _matchingContacts {
-    final query = _number.replaceAll(RegExp(r'\D'), '');
-    if (query.length < 2) return const [];
-    return _deviceContacts.where((contact) {
-      final number = (contact['number'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
-      final name = (contact['name'] ?? '').toString().toLowerCase();
-      return number.contains(query) || name.contains(_number.toLowerCase());
-    }).take(4).toList();
+  List<Map<String, dynamic>> get _allMatchingContacts {
+    if (_number.isEmpty) return const [];
+    return _activeContactMatcher.findMatches(query: _number, limit: 1000);
+  }
+
+  List<Map<String, dynamic>> get _matchingContacts => _allMatchingContacts;
+
+  TextSpan _highlightMatch(String value, {required bool phoneNumber}) {
+    final query = phoneNumber
+        ? DialerContactMatcher.normalizePhone(_number)
+        : _number.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+    if (query.isEmpty) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+    if (phoneNumber) {
+      final rawDigits = value.replaceAll(RegExp(r'\D'), '');
+      final digits = DialerContactMatcher.normalizePhone(value);
+      final index = digits.indexOf(query);
+      if (index < 0) return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+      final skippedPrefix = value.trim().startsWith('+91') ||
+              (rawDigits.length == 12 && rawDigits.startsWith('91')) ||
+              (rawDigits.length == 11 && rawDigits.startsWith('0'))
+          ? 1
+          : 0;
+      final prefixDigits = value.trim().startsWith('+91') ||
+              (rawDigits.length == 12 && rawDigits.startsWith('91'))
+          ? 2
+          : skippedPrefix;
+      final matchStart = index + prefixDigits;
+      var digitIndex = 0;
+      final spans = <TextSpan>[];
+      for (final char in value.split('')) {
+        if (RegExp(r'\d').hasMatch(char)) {
+          final matched = digitIndex >= matchStart && digitIndex < matchStart + query.length;
+          spans.add(TextSpan(text: char, style: TextStyle(color: matched ? const Color(0xFF20C879) : Colors.white60)));
+          digitIndex++;
+        } else {
+          spans.add(TextSpan(text: char, style: const TextStyle(color: Colors.white60)));
+        }
+      }
+      return TextSpan(children: spans);
+    }
+    if (query.isEmpty) {
+      final digitQuery = _number.replaceAll(RegExp(r'\D'), '');
+      final t9 = DialerContactMatcher.toT9(value);
+      final index = digitQuery.length >= 2 ? t9.indexOf(digitQuery) : -1;
+      if (index < 0) {
+        return TextSpan(text: value, style: const TextStyle(color: Colors.white));
+      }
+      var letterIndex = 0;
+      return TextSpan(children: value.split('').map((character) {
+        if (!RegExp(r'[a-zA-Z]').hasMatch(character)) {
+          return TextSpan(text: character, style: const TextStyle(color: Colors.white));
+        }
+        final matched = letterIndex >= index && letterIndex < index + digitQuery.length;
+        letterIndex++;
+        return TextSpan(
+          text: character,
+          style: TextStyle(
+            color: matched ? const Color(0xFF20C879) : Colors.white,
+            fontWeight: matched ? FontWeight.w600 : FontWeight.w400,
+          ),
+        );
+      }).toList());
+    }
+    final lower = value.toLowerCase();
+    final index = lower.indexOf(query);
+    if (index >= 0) {
+      return TextSpan(children: [
+        TextSpan(text: value.substring(0, index), style: const TextStyle(color: Colors.white)),
+        TextSpan(text: value.substring(index, index + query.length), style: const TextStyle(color: Color(0xFF20C879), fontWeight: FontWeight.w600)),
+        TextSpan(text: value.substring(index + query.length), style: const TextStyle(color: Colors.white)),
+      ]);
+    }
+    return TextSpan(text: value, style: const TextStyle(color: Colors.white));
   }
 
   void _appendDigit(String digit) {
+    if (digit != '+') _keyFeedback(digit);
     final characters = _numberController.text.split('');
     final selection = _numberController.selection;
     final start = selection.isValid ? selection.start : characters.length;
@@ -155,10 +342,10 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start + digit.length),
     );
-    setState(() {});
   }
 
   void _removeDigit() {
+    HapticFeedback.selectionClick();
     final characters = _numberController.text.split('');
     if (characters.isEmpty) return;
 
@@ -181,31 +368,42 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start),
     );
-    setState(() {});
   }
 
-  Future<void> _startCall() async {
-    if (_number.isEmpty || _isLaunchingCall) return;
+  Future<void> _startCall() => _placeCall();
+
+  Future<void> _placeCall({String? number}) async {
+    final targetNumber = (number ?? _number).trim();
+    if (targetNumber.isEmpty || _isLaunchingCall) return;
     if (!_isDefaultDialer) {
       _showMessage('Set CallMind as the default dialer before placing calls here.');
       return;
     }
     setState(() => _isLaunchingCall = true);
     try {
-      await _telecom.invokeMethod<bool>('placeCall', {'number': _number});
+      await _telecom.invokeMethod<bool>(
+        'placeCall',
+        {'number': targetNumber},
+      );
     } on PlatformException catch (error) {
-      if (mounted) _showMessage(error.message ?? 'Unable to place this call.');
+      if (mounted) {
+        _showMessage(
+          error.message ?? 'Unable to place this call.',
+        );
+      }
     } finally {
       if (mounted) setState(() => _isLaunchingCall = false);
     }
   }
 
+  void _callNumber(String number) => _placeCall(number: number);
+
   void _selectNumber(String number) {
-    setState(() {
-      _numberController.text = number;
-      _numberController.selection = TextSelection.collapsed(offset: number.length);
-      _selectedTab = 0;
-    });
+    _numberController.value = TextEditingValue(
+      text: number,
+      selection: TextSelection.collapsed(offset: number.length),
+    );
+    setState(() => _selectedTab = 0);
   }
 
   void _showMessage(String message) {
@@ -218,6 +416,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _callEvents?.cancel();
+    _numberController.removeListener(_handleNumberControllerChanged);
     _numberController.dispose();
     super.dispose();
   }
@@ -227,14 +426,14 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     return Theme(
       data: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF42D392),
-          brightness: Brightness.dark,
-          surface: const Color(0xFF111817),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: Colors.black,
+        colorScheme: const ColorScheme.dark(
+          primary: Color(0xFF16A765),
+          surface: Colors.black,
         ),
-        scaffoldBackgroundColor: const Color(0xFF0D1112),
         appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF0D1112),
+          backgroundColor: Colors.black,
           foregroundColor: Colors.white,
           surfaceTintColor: Colors.transparent,
           elevation: 0,
@@ -242,231 +441,444 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       ),
       child: Scaffold(
         appBar: AppBar(
-          titleSpacing: 20,
-          title: const Row(
-            children: [
-              Icon(Icons.call_rounded, color: _green),
-              SizedBox(width: 10),
-              Text('CallMind', style: TextStyle(fontWeight: FontWeight.w700)),
-            ],
-          ),
+          automaticallyImplyLeading: false,
+          toolbarHeight: 56,
+          title: _selectedTab == 3
+              ? const Text('AI Notes', style: TextStyle(fontWeight: FontWeight.w600))
+              : null,
+          leading: _selectedTab == 3
+              ? IconButton(
+                  tooltip: 'Back to phone',
+                  onPressed: () => setState(() => _selectedTab = 0),
+                  icon: const Icon(Icons.arrow_back),
+                )
+              : null,
           actions: [
-            if (_selectedTab == 2) IconButton(tooltip: 'Create contact', onPressed: _createContact, icon: const Icon(Icons.person_add_alt_1)),
-            if (!_isDefaultDialer) TextButton(onPressed: _requestDialerRole, child: const Text('Set default')),
-            IconButton(
-              tooltip: 'Open AI recordings and notes',
-              onPressed: () => setState(() => _selectedTab = 3),
-              icon: const Icon(Icons.auto_awesome_outlined),
-            ),
-            const SizedBox(width: 8),
-          ],
-        ),
-        body: SafeArea(
-          child: IndexedStack(
-            index: _selectedTab,
-            children: [
-              _buildKeypad(),
-              RecentCallsPage(onCall: _selectNumber),
-              ContactsPage(onCall: _selectNumber),
-              widget.libraryBuilder(context),
-            ],
-          ),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedTab,
-          onDestinationSelected: (index) => setState(() => _selectedTab = index),
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.dialpad_rounded),
-              label: 'Dial',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_rounded),
-              label: 'Recents',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.contacts_outlined),
-              label: 'Contacts',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_awesome_outlined),
-              label: 'AI Notes',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildKeypad() {
-    return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: constraints.maxHeight - 38),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(18, 10, 12, 10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF172321).withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(color: const Color(0x5542D392)),
-                  boxShadow: const [BoxShadow(color: Color(0x1F42D392), blurRadius: 24, spreadRadius: 1)],
-                ),
-                child: Row(
+            if (_selectedTab != 3)
+              IconButton(
+                tooltip: 'Add contact',
+                onPressed: _number.isEmpty ? _createContact : _saveNumberAsContact,
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 25),
+              ),
+            if (_selectedTab != 3)
+              IconButton(
+                tooltip: 'Search contacts',
+                onPressed: () => setState(() => _selectedTab = 2),
+                icon: const Icon(Icons.search, size: 29),
+              ),
+            if (_selectedTab != 3)
+              IconButton(
+                tooltip: 'AI Notes',
+                onPressed: () => setState(() => _selectedTab = 3),
+                icon: const Icon(Icons.auto_awesome_outlined, size: 25),
+              ),
+            if (_selectedTab != 3)
+              PopupMenuButton<int>(
+                tooltip: 'More options',
+                icon: Stack(
+                  clipBehavior: Clip.none,
                   children: [
-                    const SizedBox(width: 42),
-                    Expanded(
-                      child: TextField(
-                        controller: _numberController,
-                        keyboardType: TextInputType.phone,
-                        textAlign: TextAlign.center,
-                        textAlignVertical: TextAlignVertical.center,
-                        style: const TextStyle(fontSize: 29, letterSpacing: 1.5, fontWeight: FontWeight.w500, color: Colors.white),
-                        decoration: const InputDecoration(
-                          hintText: 'Enter number',
-                          hintStyle: TextStyle(color: Colors.white38, fontSize: 22),
-                          border: InputBorder.none,
-                          isCollapsed: true,
-                        ),
-                        onChanged: (_) => setState(() {}),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 42,
-                      child: GestureDetector(
-                        onTap: _number.isEmpty ? null : _removeDigit,
-                        onLongPress: _number.isEmpty ? null : _clearNumber,
-                        child: Tooltip(
-                          message: 'Tap to delete. Hold to clear all.',
-                          child: Icon(Icons.backspace_outlined,
-                              color: _number.isEmpty ? Colors.white24 : Colors.white70),
+                    const Icon(Icons.more_vert, size: 27),
+                    Positioned(
+                      right: -2,
+                      top: 0,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFFFF7A32),
+                          shape: BoxShape.circle,
                         ),
                       ),
                     ),
                   ],
                 ),
+                onSelected: (value) {
+                  if (value == 2) _requestDialerRole();
+                },
+                itemBuilder: (context) => [
+                  if (!_isDefaultDialer)
+                    const PopupMenuItem(value: 2, child: Text('Set as default phone app')),
+                ],
               ),
-              if (_number.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                if (_matchingContacts.isNotEmpty)
-                  ..._matchingContacts.map((contact) => ListTile(
-                    dense: true,
-                    leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                    title: Text((contact['name'] ?? '').toString(), style: const TextStyle(color: Colors.white)),
-                    subtitle: Text((contact['number'] ?? '').toString(), style: const TextStyle(color: Colors.white60)),
-                    onTap: () => _selectNumber((contact['number'] ?? '').toString()),
-                  )),
-                if (_matchingContacts.isEmpty)
-                  Align(alignment: Alignment.centerRight,
-                    child: TextButton.icon(onPressed: _saveNumberAsContact,
-                      icon: const Icon(Icons.person_add_alt_1), label: const Text('Create contact'))),
-              ],
-              const SizedBox(height: 22),
-              ...List.generate(4, (row) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: List.generate(3, (column) {
-                    if (row == 3 && column == 0) return _specialKey('*', onTap: () => _appendDigit('*'));
-                    if (row == 3 && column == 2) return _specialKey('#', onTap: () => _appendDigit('#'));
-                    if (row == 3) return _numberKey('0', '+');
-                    final digit = _digits[row * 3 + column];
-                    return _numberKey(digit, _letters[digit] ?? '');
-                  }),
-                ),
-              )),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: 72,
-                height: 72,
-                child: FilledButton(
-                  onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _green,
-                    foregroundColor: const Color(0xFF06130D),
-                    shape: const CircleBorder(),
-                    padding: EdgeInsets.zero,
-                    elevation: 8,
-                    shadowColor: _green.withValues(alpha: 0.32),
-                  ),
-                  child: _isLaunchingCall
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.call_rounded, size: 30),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _isDefaultDialer ? 'CallMind phone' : 'Set CallMind as your default phone app to place SIM calls.',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54),
-                textAlign: TextAlign.center,
-              ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          child: IndexedStack(
+            index: _selectedTab,
+            children: [
+              _buildKeypad(),
+              RecentCallsPage(onCall: _callNumber),
+              ContactsPage(onCall: _callNumber),
+              widget.libraryBuilder(context),
             ],
           ),
         ),
+        bottomNavigationBar: _selectedTab == 3
+            ? null
+            : NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  height: 76,
+                  backgroundColor: Colors.black,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: const Color(0xFF123D2B),
+                  iconTheme: WidgetStateProperty.resolveWith<IconThemeData?>(
+                    (states) => IconThemeData(
+                      color: states.contains(WidgetState.selected)
+                          ? const Color(0xFF42D392)
+                          : const Color(0xFF858585),
+                    ),
+                  ),
+                  labelTextStyle: WidgetStateProperty.resolveWith<TextStyle?>(
+                    (states) => TextStyle(
+                      color: states.contains(WidgetState.selected)
+                          ? Colors.white
+                          : const Color(0xFF858585),
+                      fontSize: 12,
+                      fontWeight: states.contains(WidgetState.selected)
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                child: NavigationBar(
+                  height: 76,
+                  backgroundColor: Colors.black,
+                  surfaceTintColor: Colors.transparent,
+                  indicatorColor: const Color(0xFF123D2B),
+                  elevation: 0,
+                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                  selectedIndex: _selectedTab,
+                  onDestinationSelected: (index) => setState(() => _selectedTab = index),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.dialpad_rounded, size: 25),
+                      selectedIcon: Icon(Icons.dialpad_rounded, size: 25),
+                      label: 'Keypad',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.call_rounded, size: 25),
+                      selectedIcon: Icon(Icons.call_rounded, size: 25),
+                      label: 'Recents',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.person_outline_rounded, size: 27),
+                      selectedIcon: Icon(Icons.person_outline_rounded, size: 27),
+                      label: 'Contacts',
+                    ),
+                  ],
+                ),
+              ),
       ),
     );
   }
 
-  Widget _numberKey(String digit, String letters) {
-    return SizedBox(
-      width: 82,
-      height: 72,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: Ink(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF263632), Color(0xFF141D1B)],
+  Widget _buildKeypad() {
+    final suggestions = _matchingContacts;
+    final hasAnySavedMatch = _contactMatcher.findMatches(query: _number, limit: 1).isNotEmpty;
+    final showNewContact = _contactsPermissionGranted &&
+        _number.replaceAll(RegExp(r'\D'), '').length >= 2 && !hasAnySavedMatch;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final suggestionHeight = suggestions.isEmpty && !showNewContact
+            ? 0.0
+            : (showNewContact ? 50.0 : (suggestions.length * 50.0).clamp(0.0, 190.0).toDouble());
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+          child: Column(
+            children: [
+              Expanded(
+                flex: 5,
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (suggestions.isNotEmpty || showNewContact)
+                        SizedBox(
+                          height: suggestionHeight,
+                          width: double.infinity,
+                          child: Column(
+                            children: [
+                              Expanded(
+                                child: ListView.separated(
+                                  padding: EdgeInsets.zero,
+                                  itemCount: suggestions.length + (showNewContact ? 1 : 0),
+                                  separatorBuilder: (_, __) => const SizedBox(height: 2),
+                                  itemBuilder: (context, index) {
+                                    if (index >= suggestions.length) {
+                                      return SizedBox(
+                                        height: 48,
+                                        child: InkWell(
+                                          onTap: _saveNumberAsContact,
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                                            child: Row(
+                                              children: [
+                                                const CircleAvatar(
+                                                  radius: 18,
+                                                  backgroundColor: Color(0xFF242424),
+                                                  child: Icon(Icons.person_outline, color: Colors.white70, size: 20),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                const Expanded(
+                                                  child: Text('Save as new contact', style: TextStyle(color: Colors.white, fontSize: 14)),
+                                                ),
+                                                Text(_number, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    final contact = suggestions[index];
+                                    final id = (contact['id'] ?? '').toString();
+                                    final name = (contact['name'] ?? '').toString();
+                                    final number = (contact['number'] ?? '').toString();
+                                    if (id.isNotEmpty) unawaited(_loadContactPhoto(id));
+                                    final photo = _contactPhotoCache[id];
+                                    final contactKey = '${id}_$number';
+                                    return Dismissible(
+                                      key: ValueKey('dialer-suggestion-$contactKey'),
+                                      direction: DismissDirection.horizontal,
+                                      background: Container(
+                                        alignment: Alignment.centerLeft,
+                                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF123D2B),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 23),
+                                      ),
+                                      secondaryBackground: Container(
+                                        alignment: Alignment.centerRight,
+                                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFF123D2B),
+                                          borderRadius: BorderRadius.circular(12),
+                                        ),
+                                        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 23),
+                                      ),
+                                      confirmDismiss: (_) async {
+                                        if (number.isNotEmpty) _callNumber(number);
+                                        return false;
+                                      },
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: InkWell(
+                                          onTap: () => _selectNumber(number),
+                                          borderRadius: BorderRadius.circular(12),
+                                          child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                          child: Row(
+                                            children: [
+                                              CircleAvatar(
+                                                radius: 18,
+                                                backgroundColor: const Color(0xFF173B2B),
+                                                backgroundImage: photo == null ? null : MemoryImage(photo),
+                                                child: photo == null
+                                                    ? Text(
+                                                        name.isEmpty ? ' ' : name.substring(0, 1).toUpperCase(),
+                                                        style: const TextStyle(color: Color(0xFF7FE0AE), fontWeight: FontWeight.w600),
+                                                      )
+                                                    : null,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Text.rich(
+                                                  _highlightMatch(name.isEmpty ? number : name, phoneNumber: name.isEmpty),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              ConstrainedBox(
+                                                constraints: const BoxConstraints(maxWidth: 128),
+                                                child: Text.rich(
+                                                  _highlightMatch(number, phoneNumber: true),
+                                                  maxLines: 1,
+                                                  overflow: TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.right,
+                                                  style: const TextStyle(fontSize: 12),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      SizedBox(
+                        height: 58,
+                        child: Row(
+                          children: [
+                            const SizedBox(width: 28),
+                            Expanded(
+                              child: TextField(
+                                controller: _numberController,
+                                keyboardType: TextInputType.phone,
+                                textAlign: TextAlign.center,
+                                textAlignVertical: TextAlignVertical.center,
+                                maxLines: 1,
+                                showCursor: true,
+                                cursorColor: const Color(0xFF20C879),
+                                cursorWidth: 2,
+                                style: const TextStyle(
+                                  fontSize: 31,
+                                  letterSpacing: 1.1,
+                                  fontWeight: FontWeight.w300,
+                                  color: Colors.white,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText: '',
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  isCollapsed: true,
+                                  contentPadding: EdgeInsets.zero,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 28),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                flex: 5,
+                child: Column(
+                  children: List.generate(4, (row) {
+                    return Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: List.generate(3, (column) {
+                          if (row == 3 && column == 0) return _numberKey('*', '');
+                          if (row == 3 && column == 2) return _numberKey('#', '');
+                          final digit = row == 3 ? '0' : _digits[row * 3 + column];
+                          final letters = row == 3 ? '+' : (_letters[digit] ?? '');
+                          return _numberKey(digit, letters, voicemail: digit == '1');
+                        }),
+                      ),
+                    );
+                  }),
+                ),
+              ),
+              SizedBox(
+                height: 92,
+                child: Row(
+                  children: [
+                    const Expanded(child: SizedBox.shrink()),
+                    Expanded(
+                      child: Center(
+                        child: SizedBox(
+                          width: 70,
+                          height: 70,
+                          child: FilledButton(
+                            onPressed: _number.isEmpty || _isLaunchingCall ? null : _startCall,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF12A765),
+                              disabledBackgroundColor: const Color(0xFF12A765),
+                              foregroundColor: Colors.white,
+                              shape: const CircleBorder(),
+                              padding: EdgeInsets.zero,
+                              elevation: 0,
+                            ),
+                            child: _isLaunchingCall
+                                ? const SizedBox(
+                                    width: 22,
+                                    height: 22,
+                                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                  )
+                                : const Icon(Icons.call_rounded, size: 34),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: Center(
+                        child: _number.isNotEmpty
+                            ? GestureDetector(
+                                key: const ValueKey('dialer-backspace'),
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _removeDigit,
+                                onLongPress: _clearNumber,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: Icon(Icons.backspace_outlined, color: Colors.white70, size: 25),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _numberKey(String digit, String letters, {bool voicemail = false}) {
+    return Expanded(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final keyHeight = constraints.maxHeight;
+          final digitSize = (keyHeight * 0.62).clamp(22.0, 43.0);
+          return Center(
+            child: SizedBox(
+              width: 76,
+              height: keyHeight,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _appendDigit(digit),
+                onLongPress: digit == '0' ? () => _appendDigit('+') : null,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      digit,
+                      style: TextStyle(
+                        fontSize: digitSize,
+                        height: 1.0,
+                        fontWeight: FontWeight.w300,
+                        color: Colors.white,
+                      ),
+                    ),
+                    if (voicemail)
+                      const Icon(Icons.voicemail_outlined, size: 13, color: Colors.white54)
+                    else if (letters.isNotEmpty)
+                      Text(
+                        letters,
+                        style: TextStyle(
+                          fontSize: (keyHeight * 0.22).clamp(9.0, 14.0),
+                          height: 1.0,
+                          letterSpacing: 0.7,
+                          color: Colors.white60,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-            border: Border.all(color: const Color(0x5542D392)),
-            boxShadow: const [BoxShadow(color: Color(0x18000000), blurRadius: 12, offset: Offset(0, 5))],
-          ),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: () => _appendDigit(digit),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white)),
-                if (letters.isNotEmpty)
-                  Text(letters, style: const TextStyle(fontSize: 9, letterSpacing: 1.1, color: Colors.white54, fontWeight: FontWeight.w600)),
-              ],
-            ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
-
-  Widget _specialKey(String digit, {required VoidCallback onTap}) {
-    return SizedBox(
-      width: 82,
-      height: 72,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: Ink(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF1B2926),
-            border: Border.all(color: const Color(0x5542D392)),
-          ),
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Center(child: Text(digit, style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w500, color: Colors.white))),
-          ),
-        ),
-      ),
-    );
-  }
-
 }

@@ -50,6 +50,20 @@ class _PhoneDataPage extends StatefulWidget {
   State<_PhoneDataPage> createState() => _PhoneDataPageState();
 }
 
+class _SwipeToCallBackground extends StatelessWidget {
+  const _SwipeToCallBackground({required this.alignment});
+
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        alignment: alignment,
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        color: const Color(0xFF123D2B),
+        child: const Icon(Icons.call_rounded, color: Color(0xFF42D392), size: 25),
+      );
+}
+
 class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObserver {
   static const _channel = MethodChannel('callmind/telecom');
   static const _green = Color(0xFF42D392);
@@ -127,7 +141,7 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
   @override
   Widget build(BuildContext context) {
     return Container(
-      color: const Color(0xFF0D1112),
+      color: Colors.black,
       child: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -149,9 +163,10 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                       hintStyle: const TextStyle(color: Colors.white38),
                       prefixIcon: const Icon(Icons.search, color: _green),
                       filled: true,
-                      fillColor: const Color(0xFF182120),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x3342D392))),
-                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: const BorderSide(color: Color(0x3342D392))),
+                      fillColor: const Color(0xFF171717),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFF16A765), width: 1)),
                     ),
                   ),
                 ],
@@ -192,59 +207,76 @@ class _PhoneDataPageState extends State<_PhoneDataPage> with WidgetsBindingObser
                     child: ListView.separated(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
                       itemCount: rows.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 9),
+                      separatorBuilder: (_, __) => const Divider(height: 1, thickness: 1, color: Color(0x22FFFFFF)),
                       itemBuilder: (context, index) {
                         final row = rows[index];
                         final name = (row['name'] ?? '').toString();
                         final number = (row['number'] ?? '').toString();
                         final title = name.isNotEmpty ? name : number;
                         final subtitle = widget.isRecentCalls
-                            ? '${_callType(row['type'])}  •  ${_dateLabel(row['date'])}'
+                            ? '$number  •  ${_callType(row['type'])}  •  ${_dateLabel(row['date'])}'
                             : number;
-                        return Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF17201F).withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(color: const Color(0x3342D392)),
-                          ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: const Color(0xFF244C3B),
-                              child: Icon(
-                                widget.isRecentCalls ? Icons.call : Icons.person_outline,
-                                color: _green,
-                              ),
+                        final callRow = ListTile(
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                          minLeadingWidth: 42,
+                          leading: CircleAvatar(
+                            radius: 21,
+                            backgroundColor: const Color(0xFF242424),
+                            child: Icon(
+                              widget.isRecentCalls ? Icons.call_rounded : Icons.person_outline_rounded,
+                              color: Colors.white70,
+                              size: 21,
                             ),
-                            title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                            subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54)),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (!widget.isRecentCalls)
-                                  IconButton(
-                                    tooltip: 'Edit contact',
-                                    onPressed: row['id'] == null ? null : () async {
-                                      try {
-                                        await _channel.invokeMethod<bool>('editContact', {'contactId': row['id'].toString()});
-                                      } on PlatformException catch (error) {
-                                        if (!context.mounted) {
-                                          return;
-                                        }
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text(error.message ?? 'Could not edit contact.')),
-                                        );
-                                      }
-                                    },
-                                    icon: const Icon(Icons.edit_outlined, color: Colors.white70),
-                                  ),
+                          ),
+                          title: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500, fontSize: 16),
+                          ),
+                          subtitle: Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white60, fontSize: 13),
+                          ),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!widget.isRecentCalls)
                                 IconButton(
-                                  tooltip: 'Call $number',
-                                  onPressed: number.isEmpty ? null : () => widget.onCall(number),
-                                  icon: const Icon(Icons.call_rounded, color: _green),
+                                  tooltip: 'Edit contact',
+                                  onPressed: row['id'] == null ? null : () async {
+                                    try {
+                                      await _channel.invokeMethod<bool>('editContact', {'contactId': row['id'].toString()});
+                                    } on PlatformException catch (error) {
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(content: Text(error.message ?? 'Could not edit contact.')),
+                                      );
+                                    }
+                                  },
+                                  icon: const Icon(Icons.edit_outlined, color: Colors.white70, size: 21),
                                 ),
-                              ],
-                            ),
+                              IconButton(
+                                tooltip: 'Call $number',
+                                onPressed: number.isEmpty ? null : () => widget.onCall(number),
+                                icon: const Icon(Icons.call_rounded, color: Color(0xFF16A765), size: 22),
+                              ),
+                            ],
                           ),
+                        );
+                        if (!widget.isRecentCalls || number.isEmpty) return callRow;
+                        return Dismissible(
+                          key: ValueKey('recent-${row['date'] ?? index}-$number-$index'),
+                          direction: DismissDirection.horizontal,
+                          background: const _SwipeToCallBackground(alignment: Alignment.centerLeft),
+                          secondaryBackground: const _SwipeToCallBackground(alignment: Alignment.centerRight),
+                          confirmDismiss: (_) async {
+                            widget.onCall(number);
+                            return false;
+                          },
+                          child: callRow,
                         );
                       },
                     ),
