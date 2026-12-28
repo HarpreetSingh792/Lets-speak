@@ -1,6 +1,5 @@
 import 'package:flutter/widgets.dart' show EditableText, ListView;
 import 'package:flutter/services.dart' show TextSelection;
-import 'package:material_ui/material_ui.dart' show Icons;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:callmind_mobile/main.dart';
 
@@ -56,7 +55,7 @@ void main() {
     editable.controller.selection = const TextSelection.collapsed(offset: 1);
     await tester.pump();
 
-    await tester.tap(find.byIcon(Icons.backspace_outlined));
+    await tester.tap(find.byKey(const ValueKey('dialer-backspace')));
     await tester.pump();
 
     expect(find.text('58'), findsOneWidget);
@@ -71,13 +70,13 @@ void main() {
     await tester.pump();
 
     await tester.longPress(
-      find.byIcon(Icons.backspace_outlined),
+      find.byKey(const ValueKey('dialer-backspace')),
     );
     await tester.pump();
 
     expect(find.text('805'), findsNothing);
     expect(
-      find.byIcon(Icons.backspace_outlined),
+      find.byKey(const ValueKey('dialer-backspace')),
       findsNothing,
     );
   });
