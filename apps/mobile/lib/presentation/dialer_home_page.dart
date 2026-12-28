@@ -45,6 +45,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _numberController.addListener(_handleNumberControllerChanged);
     _refreshDialerRole();
     _loadInitialDialNumber();
     _callEvents = const EventChannel('callmind/telecom_events').receiveBroadcastStream().listen((event) {
@@ -158,6 +159,12 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
     } on PlatformException catch (error) {
       if (mounted) _showMessage(error.message ?? 'Could not request the dialer role.');
     }
+  }
+
+  void _handleNumberControllerChanged() {
+    if (!mounted) return;
+    setState(() {});
+    _loadSuggestedPhotos();
   }
 
   String get _number => _numberController.text.trim();
@@ -335,7 +342,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start + digit.length),
     );
-    _loadSuggestedPhotos();
   }
 
   void _removeDigit() {
@@ -362,7 +368,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
       text: characters.join(),
       selection: TextSelection.collapsed(offset: start),
     );
-    _loadSuggestedPhotos();
   }
 
   Future<void> _startCall() => _placeCall();
@@ -394,11 +399,11 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void _callNumber(String number) => _placeCall(number: number);
 
   void _selectNumber(String number) {
-    setState(() {
-      _numberController.text = number;
-      _numberController.selection = TextSelection.collapsed(offset: number.length);
-      _selectedTab = 0;
-    });
+    _numberController.value = TextEditingValue(
+      text: number,
+      selection: TextSelection.collapsed(offset: number.length),
+    );
+    setState(() => _selectedTab = 0);
   }
 
   void _showMessage(String message) {
@@ -411,6 +416,7 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _callEvents?.cancel();
+    _numberController.removeListener(_handleNumberControllerChanged);
     _numberController.dispose();
     super.dispose();
   }
@@ -714,9 +720,6 @@ class _CallMindDialerPageState extends State<CallMindDialerPage> with WidgetsBin
                                   isCollapsed: true,
                                   contentPadding: EdgeInsets.zero,
                                 ),
-                                onChanged: (_) {
-                                                                _loadSuggestedPhotos();
-                                },
                               ),
                             ),
                             const SizedBox(width: 28),
