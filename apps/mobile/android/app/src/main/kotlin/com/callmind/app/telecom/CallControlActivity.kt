@@ -365,7 +365,7 @@ class CallControlActivity : Activity() {
 
     private fun dtmfKey(digit: String, letters: String, action: () -> Unit): TextView =
         TextView(this).apply {
-            text = if (letters.isBlank()) digit else "$digit\\n$letters"
+            text = if (letters.isBlank()) digit else "$digit\n$letters"
             textSize = 19f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -393,6 +393,7 @@ class CallControlActivity : Activity() {
             setTextColor(Color.WHITE)
             setPadding(0, dp(4), 0, dp(14))
         }
+        panel.setBackgroundColor(Color.rgb(10, 17, 16))
         panel.addView(display, LinearLayout.LayoutParams(-1, dp(44)))
         val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
         for (row in 0 until 4) {
@@ -429,7 +430,7 @@ class CallControlActivity : Activity() {
                 display.text = entered.toString()
             }
         }), params())
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
             .setTitle("Keypad")
             .setView(panel)
             .setPositiveButton("Done", null)
