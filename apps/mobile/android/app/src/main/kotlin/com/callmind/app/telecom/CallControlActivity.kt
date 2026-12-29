@@ -107,7 +107,7 @@ class CallControlActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(18), dp(28), dp(28))
+            setPadding(dp(28), dp(18), dp(28), dp(76))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(30, 18, 29), Color.rgb(13, 20, 19), Color.rgb(26, 24, 31))
