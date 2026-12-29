@@ -120,7 +120,7 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(topLabel, LinearLayout.LayoutParams(-1, dp(48)))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(112)))
 
         val identity = contactName.ifBlank { number }.ifBlank { "Unknown caller" }
         val avatar = TextView(this).apply {
@@ -143,7 +143,7 @@ class CallControlActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(0, dp(26), 0, dp(6))
+            setPadding(0, dp(14), 0, dp(5))
         }
         root.addView(title, LinearLayout.LayoutParams(-1, -2))
 
@@ -154,7 +154,7 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(88)))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -359,9 +359,26 @@ class CallControlActivity : Activity() {
         topMargin = dp(10)
     }
 
-    private fun weightedParams(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(0, dp(54), 1f).apply {
-        setMargins(dp(3), dp(7), dp(3), dp(7))
+    private fun weightedParams(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(0, dp(70), 1f).apply {
+        setMargins(dp(4), dp(8), dp(4), dp(8))
     }
+
+    private fun dtmfKey(digit: String, letters: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = if (letters.isBlank()) digit else "$digit\\n$letters"
+            textSize = 19f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setLineSpacing(0f, 0.9f)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.rgb(31, 51, 44))
+                setStroke(dp(1), Color.argb(75, 66, 211, 146))
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener(action)
+        }
 
     private fun showDtmfPad() {
         val panel = LinearLayout(this).apply {
@@ -382,13 +399,27 @@ class CallControlActivity : Activity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (column in 0 until 3) {
                 val digit = digits[row * 3 + column]
-                val key = button(digit, {
+                val letters = when (digit) {
+                    "2" -> "ABC"
+                    "3" -> "DEF"
+                    "4" -> "GHI"
+                    "5" -> "JKL"
+                    "6" -> "MNO"
+                    "7" -> "PQRS"
+                    "8" -> "TUV"
+                    "9" -> "WXYZ"
+                    "0" -> "+"
+                    else -> ""
+                }
+                val key = dtmfKey(digit, letters) {
                     entered.append(digit)
                     display.text = entered.toString()
                     MainActivity.service?.playDtmf(digit.first())
                     Handler(Looper.getMainLooper()).postDelayed({ MainActivity.service?.stopDtmf() }, 180)
+                }
+                line.addView(key, LinearLayout.LayoutParams(dp(68), dp(68)).apply {
+                    setMargins(dp(9), dp(7), dp(9), dp(7))
                 })
-                line.addView(key, weightedParams())
             }
             panel.addView(line)
         }
