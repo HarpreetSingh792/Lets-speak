@@ -12,6 +12,10 @@ import android.app.Person
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
+import android.os.OutcomeReceiver
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import com.callmind.app.MainActivity
 import com.callmind.app.PhoneDataProvider
 
@@ -19,6 +23,9 @@ class CallMindInCallService : InCallService() {
     private var active: Call? = null
     private var muted = false
     private var speakerEnabled = false
+    private var currentEndpoint: CallEndpoint? = null
+    private var availableEndpoints: List<CallEndpoint> = emptyList()
+    private var proximityWakeLock: PowerManager.WakeLock? = null
 
     private val notificationManager by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -29,11 +36,15 @@ class CallMindInCallService : InCallService() {
         private const val INCOMING_NOTIFICATION_ID = 4101
         private const val ACTION_ANSWER = "com.callmind.app.action.ANSWER_CALL"
         private const val ACTION_DECLINE = "com.callmind.app.action.DECLINE_CALL"
+        const val ACTION_CALL_ENDED = "com.callmind.app.action.CALL_ENDED"
     }
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
-            if (call === active) publish(call)
+            if (call === active) {
+                publish(call)
+                updateProximityWakeLock(call)
+            }
             showCallUi(call)
         }
         override fun onDetailsChanged(call: Call, details: Call.Details) {
@@ -47,11 +58,29 @@ class CallMindInCallService : InCallService() {
         createIncomingCallChannel()
     }
 
+    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
+        super.onCallEndpointChanged(callEndpoint)
+        currentEndpoint = callEndpoint
+        speakerEnabled = callEndpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+        publish(active)
+        updateProximityWakeLock(active)
+        showCallUi(active)
+    }
+
+    override fun onAvailableCallEndpointsChanged(callEndpoints: MutableList<CallEndpoint>) {
+        super.onAvailableCallEndpointsChanged(callEndpoints)
+        availableEndpoints = callEndpoints.toList()
+        currentEndpoint = currentEndpoint?.takeIf { current -> callEndpoints.any { it.identifier == current.identifier } }
+        publish(active)
+        updateProximityWakeLock(active)
+    }
+
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         super.onCallAudioStateChanged(audioState)
         muted = audioState.isMuted
         speakerEnabled = audioState.route == CallAudioState.ROUTE_SPEAKER
         publish(active)
+        updateProximityWakeLock(active)
         showCallUi(active)
     }
 
@@ -60,15 +89,17 @@ class CallMindInCallService : InCallService() {
         active = call
         call.registerCallback(callback)
         publish(call)
+        updateProximityWakeLock(call)
         showCallUi(call)
     }
 
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
-        if (active === call) active = calls.lastOrNull()
+        if (active === call) active = calls.lastOrNull { it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_DISCONNECTING }
         notificationManager.cancel(INCOMING_NOTIFICATION_ID)
         publish(active)
-        if (active != null) showCallUi(active) else showCallUi(call)
+        updateProximityWakeLock(active)
+        if (active != null) showCallUi(active) else sendCallEnded()
         super.onCallRemoved(call)
     }
 
@@ -144,8 +175,17 @@ class CallMindInCallService : InCallService() {
         notificationManager.notify(INCOMING_NOTIFICATION_ID, builder.build())
     }
 
+    private fun sendCallEnded() {
+        sendBroadcast(Intent(ACTION_CALL_ENDED).setPackage(packageName))
+    }
+
     private fun showCallUi(call: Call?) {
-        if (call == null) return
+        if (call == null) { sendCallEnded(); return }
+        if (call.state == Call.STATE_DISCONNECTED || call.state == Call.STATE_DISCONNECTING) {
+            notificationManager.cancel(INCOMING_NOTIFICATION_ID)
+            if (active == null || active === call) sendCallEnded()
+            return
+        }
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         val contactName = try { PhoneDataProvider(this).lookupContactName(number) } catch (_: Exception) { null }
         if (call.state == Call.STATE_RINGING) {
@@ -179,6 +219,31 @@ class CallMindInCallService : InCallService() {
                 "speakerEnabled" to speakerEnabled
             )
         )
+    }
+
+    private fun updateProximityWakeLock(call: Call?) {
+        val earpieceSelected = if (Build.VERSION.SDK_INT >= 34) {
+            currentEndpoint?.endpointType == CallEndpoint.TYPE_EARPIECE
+        } else {
+            (callAudioState?.route ?: 0) == CallAudioState.ROUTE_EARPIECE
+        }
+        if (call?.state != Call.STATE_ACTIVE || !earpieceSelected) {
+            releaseProximityWakeLock()
+            return
+        }
+        if (proximityWakeLock?.isHeld == true) return
+        try {
+            val power = getSystemService(Context.POWER_SERVICE) as PowerManager
+            proximityWakeLock = power.newWakeLock(
+                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "CallMind:Proximity"
+            ).apply { setReferenceCounted(false); acquire() }
+        } catch (_: Exception) { proximityWakeLock = null }
+    }
+
+    private fun releaseProximityWakeLock() {
+        try { proximityWakeLock?.takeIf { it.isHeld }?.release() }
+        catch (_: RuntimeException) { }
+        finally { proximityWakeLock = null }
     }
 
     fun answerCurrentCall(): Boolean {
@@ -216,7 +281,74 @@ class CallMindInCallService : InCallService() {
     val isMutedNow: Boolean get() = muted
     val isSpeakerEnabledNow: Boolean get() = speakerEnabled
     val isSpeakerRouteSupportedNow: Boolean
-        get() = ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_SPEAKER) != 0
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_SPEAKER }
+        } else {
+            ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_SPEAKER) != 0
+        }
+
+    val isBluetoothRouteSupportedNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_BLUETOOTH }
+        } else {
+            ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_BLUETOOTH) != 0
+        }
+
+    val shouldUseProximityNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            currentEndpoint?.endpointType == CallEndpoint.TYPE_EARPIECE
+        } else {
+            (callAudioState?.route ?: 0) == CallAudioState.ROUTE_EARPIECE
+        }
+
+    val isBluetoothEnabledNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            currentEndpoint?.endpointType == CallEndpoint.TYPE_BLUETOOTH
+        } else {
+            (callAudioState?.route ?: 0) == CallAudioState.ROUTE_BLUETOOTH
+        }
+
+    fun requestAudioRoute(routeType: Int): Boolean {
+        if (active == null) return false
+        if (Build.VERSION.SDK_INT >= 34) {
+            val endpoint = availableEndpoints.firstOrNull { it.endpointType == routeType } ?: return false
+            requestCallEndpointChange(
+                endpoint,
+                mainExecutor,
+                object : OutcomeReceiver<Void, CallEndpointException> {
+                    override fun onResult(result: Void?) {
+                        currentEndpoint = endpoint
+                        speakerEnabled = endpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+                        publish(active)
+                        showCallUi(active)
+                    }
+
+                    override fun onError(error: CallEndpointException) {
+                        publish(active)
+                    }
+                }
+            )
+            return true
+        }
+
+        val legacyRoute = when (routeType) {
+            CallEndpoint.TYPE_EARPIECE -> CallAudioState.ROUTE_EARPIECE
+            CallEndpoint.TYPE_SPEAKER -> CallAudioState.ROUTE_SPEAKER
+            CallEndpoint.TYPE_BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+            CallEndpoint.TYPE_WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+            else -> return false
+        }
+        val supported = callAudioState?.supportedRouteMask ?: 0
+        if ((supported and legacyRoute) == 0) return false
+        @Suppress("DEPRECATION")
+        setAudioRoute(legacyRoute)
+        return true
+    }
+
+    fun toggleBluetooth(): Boolean {
+        val target = if (isBluetoothEnabledNow) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_BLUETOOTH
+        return requestAudioRoute(target)
+    }
 
     fun toggleMute() {
         if (active == null) return
@@ -232,22 +364,8 @@ class CallMindInCallService : InCallService() {
     }
 
     fun toggleSpeaker() {
-        val call = active ?: return
-        val audio = callAudioState ?: return
-        val speakerRoute = CallAudioState.ROUTE_SPEAKER
-        if (!speakerEnabled && (audio.supportedRouteMask and speakerRoute) == 0) return
-        val targetRoute = if (speakerEnabled) {
-            if ((audio.supportedRouteMask and CallAudioState.ROUTE_EARPIECE) != 0) {
-                CallAudioState.ROUTE_EARPIECE
-            } else {
-                audio.supportedRouteMask and -audio.supportedRouteMask
-            }
-        } else {
-            speakerRoute
-        }
-        @Suppress("DEPRECATION")
-        setAudioRoute(targetRoute)
-        showCallUi(call)
+        val target = if (speakerEnabled) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_SPEAKER
+        requestAudioRoute(target)
     }
 
     fun playDtmf(digit: Char) {
@@ -259,6 +377,7 @@ class CallMindInCallService : InCallService() {
     }
 
     override fun onDestroy() {
+        releaseProximityWakeLock()
         calls.forEach { it.unregisterCallback(callback) }
         if (MainActivity.service === this) MainActivity.service = null
         super.onDestroy()
