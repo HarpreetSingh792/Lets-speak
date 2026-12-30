@@ -12,6 +12,9 @@ import android.app.Person
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.os.OutcomeReceiver
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import com.callmind.app.MainActivity
 import com.callmind.app.PhoneDataProvider
 
@@ -19,6 +22,8 @@ class CallMindInCallService : InCallService() {
     private var active: Call? = null
     private var muted = false
     private var speakerEnabled = false
+    private var currentEndpoint: CallEndpoint? = null
+    private var availableEndpoints: List<CallEndpoint> = emptyList()
 
     private val notificationManager by lazy {
         getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -45,6 +50,20 @@ class CallMindInCallService : InCallService() {
         super.onCreate()
         MainActivity.service = this
         createIncomingCallChannel()
+    }
+
+    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
+        super.onCallEndpointChanged(callEndpoint)
+        currentEndpoint = callEndpoint
+        speakerEnabled = callEndpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+        publish(active)
+        showCallUi(active)
+    }
+
+    override fun onAvailableCallEndpointsChanged(callEndpoints: MutableList<CallEndpoint>) {
+        super.onAvailableCallEndpointsChanged(callEndpoints)
+        availableEndpoints = callEndpoints.toList()
+        publish(active)
     }
 
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
@@ -216,7 +235,67 @@ class CallMindInCallService : InCallService() {
     val isMutedNow: Boolean get() = muted
     val isSpeakerEnabledNow: Boolean get() = speakerEnabled
     val isSpeakerRouteSupportedNow: Boolean
-        get() = ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_SPEAKER) != 0
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_SPEAKER }
+        } else {
+            ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_SPEAKER) != 0
+        }
+
+    val isBluetoothRouteSupportedNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_BLUETOOTH }
+        } else {
+            ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_BLUETOOTH) != 0
+        }
+
+    val isBluetoothEnabledNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            currentEndpoint?.endpointType == CallEndpoint.TYPE_BLUETOOTH
+        } else {
+            (callAudioState?.route ?: 0) == CallAudioState.ROUTE_BLUETOOTH
+        }
+
+    fun requestAudioRoute(routeType: Int): Boolean {
+        if (active == null) return false
+        if (Build.VERSION.SDK_INT >= 34) {
+            val endpoint = availableEndpoints.firstOrNull { it.endpointType == routeType } ?: return false
+            requestCallEndpointChange(
+                endpoint,
+                mainExecutor,
+                object : OutcomeReceiver<Void, CallEndpointException> {
+                    override fun onResult(result: Void?) {
+                        currentEndpoint = endpoint
+                        speakerEnabled = endpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+                        publish(active)
+                        showCallUi(active)
+                    }
+
+                    override fun onError(error: CallEndpointException) {
+                        publish(active)
+                    }
+                }
+            )
+            return true
+        }
+
+        val legacyRoute = when (routeType) {
+            CallEndpoint.TYPE_EARPIECE -> CallAudioState.ROUTE_EARPIECE
+            CallEndpoint.TYPE_SPEAKER -> CallAudioState.ROUTE_SPEAKER
+            CallEndpoint.TYPE_BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+            CallEndpoint.TYPE_WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+            else -> return false
+        }
+        val supported = callAudioState?.supportedRouteMask ?: 0
+        if ((supported and legacyRoute) == 0) return false
+        @Suppress("DEPRECATION")
+        setAudioRoute(legacyRoute)
+        return true
+    }
+
+    fun toggleBluetooth(): Boolean {
+        val target = if (isBluetoothEnabledNow) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_BLUETOOTH
+        return requestAudioRoute(target)
+    }
 
     fun toggleMute() {
         if (active == null) return
@@ -232,22 +311,8 @@ class CallMindInCallService : InCallService() {
     }
 
     fun toggleSpeaker() {
-        val call = active ?: return
-        val audio = callAudioState ?: return
-        val speakerRoute = CallAudioState.ROUTE_SPEAKER
-        if (!speakerEnabled && (audio.supportedRouteMask and speakerRoute) == 0) return
-        val targetRoute = if (speakerEnabled) {
-            if ((audio.supportedRouteMask and CallAudioState.ROUTE_EARPIECE) != 0) {
-                CallAudioState.ROUTE_EARPIECE
-            } else {
-                audio.supportedRouteMask and -audio.supportedRouteMask
-            }
-        } else {
-            speakerRoute
-        }
-        @Suppress("DEPRECATION")
-        setAudioRoute(targetRoute)
-        showCallUi(call)
+        val target = if (speakerEnabled) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_SPEAKER
+        requestAudioRoute(target)
     }
 
     fun playDtmf(digit: Char) {
