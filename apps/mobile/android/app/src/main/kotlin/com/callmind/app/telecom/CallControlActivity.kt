@@ -13,6 +13,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
@@ -444,7 +447,10 @@ class CallControlActivity : Activity() {
 
     private fun dtmfKey(digit: String, letters: String, action: () -> Unit): TextView =
         TextView(this).apply {
-            text = if (letters.isBlank()) digit else "$digit\n$letters"
+            text = if (letters.isBlank()) digit else SpannableString("$digit\n$letters").apply {
+                setSpan(RelativeSizeSpan(0.68f), digit.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            contentDescription = if (letters.isBlank()) digit else "$digit, $letters"
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
