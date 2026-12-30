@@ -215,7 +215,15 @@ class CallControlActivity : Activity() {
         isClickable = enabled
         isFocusable = enabled
         alpha = if (enabled) 1f else 0.55f
-        setOnClickListener { if (enabled) action() }
+        setOnClickListener {
+            if (enabled) {
+                animate().cancel()
+                scaleX = 0.94f
+                scaleY = 0.94f
+                animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+                action()
+            }
+        }
 
         val icon = ImageView(this@CallControlActivity).apply {
             setImageResource(android.R.drawable.sym_action_call)
