@@ -248,6 +248,13 @@ class CallMindInCallService : InCallService() {
             ((callAudioState?.supportedRouteMask ?: 0) and CallAudioState.ROUTE_BLUETOOTH) != 0
         }
 
+    val shouldUseProximityNow: Boolean
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            currentEndpoint?.endpointType == CallEndpoint.TYPE_EARPIECE
+        } else {
+            (callAudioState?.route ?: 0) == CallAudioState.ROUTE_EARPIECE
+        }
+
     val isBluetoothEnabledNow: Boolean
         get() = if (Build.VERSION.SDK_INT >= 34) {
             currentEndpoint?.endpointType == CallEndpoint.TYPE_BLUETOOTH
