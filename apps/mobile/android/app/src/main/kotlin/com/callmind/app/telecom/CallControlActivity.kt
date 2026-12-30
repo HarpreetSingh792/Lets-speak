@@ -412,10 +412,10 @@ class CallControlActivity : Activity() {
     private fun dtmfKey(digit: String, letters: String, action: () -> Unit): TextView =
         TextView(this).apply {
             text = if (letters.isBlank()) digit else "$digit\n$letters"
-            textSize = 19f
+            textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setLineSpacing(0f, 0.9f)
+            setLineSpacing(0f, 0.78f)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(Color.rgb(31, 51, 44))
@@ -429,7 +429,7 @@ class CallControlActivity : Activity() {
     private fun showDtmfPad() {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setPadding(dp(18), dp(12), dp(18), dp(12))
         }
         val entered = StringBuilder()
         val display = TextView(this).apply {
@@ -464,8 +464,8 @@ class CallControlActivity : Activity() {
                     MainActivity.service?.playDtmf(digit.first())
                     Handler(Looper.getMainLooper()).postDelayed({ MainActivity.service?.stopDtmf() }, 180)
                 }
-                line.addView(key, LinearLayout.LayoutParams(dp(68), dp(68)).apply {
-                    setMargins(dp(9), dp(7), dp(9), dp(7))
+                line.addView(key, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
+                    setMargins(dp(6), dp(6), dp(6), dp(6))
                 })
             }
             panel.addView(line)
