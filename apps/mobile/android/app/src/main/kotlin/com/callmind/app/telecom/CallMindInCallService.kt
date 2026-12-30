@@ -5,6 +5,13 @@ import android.telecom.CallAudioState
 import android.telecom.InCallService
 import android.telecom.VideoProfile
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Person
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Build
 import com.callmind.app.MainActivity
 import com.callmind.app.PhoneDataProvider
 
@@ -12,6 +19,17 @@ class CallMindInCallService : InCallService() {
     private var active: Call? = null
     private var muted = false
     private var speakerEnabled = false
+
+    private val notificationManager by lazy {
+        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    }
+
+    companion object {
+        private const val INCOMING_CHANNEL_ID = "callmind_incoming_calls"
+        private const val INCOMING_NOTIFICATION_ID = 4101
+        private const val ACTION_ANSWER = "com.callmind.app.action.ANSWER_CALL"
+        private const val ACTION_DECLINE = "com.callmind.app.action.DECLINE_CALL"
+    }
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
@@ -26,6 +44,7 @@ class CallMindInCallService : InCallService() {
     override fun onCreate() {
         super.onCreate()
         MainActivity.service = this
+        createIncomingCallChannel()
     }
 
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
@@ -47,22 +66,99 @@ class CallMindInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
         if (active === call) active = calls.lastOrNull()
+        notificationManager.cancel(INCOMING_NOTIFICATION_ID)
         publish(active)
         if (active != null) showCallUi(active) else showCallUi(call)
         super.onCallRemoved(call)
+    }
+
+    private fun createIncomingCallChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            INCOMING_CHANNEL_ID,
+            "Incoming calls",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Full-screen alerts for incoming SIM calls handled by CallMind."
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setSound(null, null) // Telecom owns the call ringtone.
+            enableVibration(false)
+        }
+        notificationManager.createNotificationChannel(channel)
+    }
+
+    private fun callActivityIntent(call: Call, number: String, contactName: String?): Intent =
+        Intent(this, CallControlActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            putExtra("number", number)
+            putExtra("contactName", contactName.orEmpty())
+            putExtra("state", call.state)
+        }
+
+    private fun actionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, CallActionReceiver::class.java).setAction(action)
+        return PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun showIncomingCallNotification(call: Call, number: String, contactName: String?) {
+        val fullScreenIntent = callActivityIntent(call, number, contactName)
+        val fullScreenPendingIntent = PendingIntent.getActivity(
+            this,
+            INCOMING_NOTIFICATION_ID,
+            fullScreenIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val answerIntent = actionPendingIntent(ACTION_ANSWER, 4102)
+        val declineIntent = actionPendingIntent(ACTION_DECLINE, 4103)
+        val displayName = contactName?.takeIf { it.isNotBlank() } ?: number.ifBlank { "Unknown caller" }
+
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, INCOMING_CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }.setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setContentTitle(displayName)
+            .setContentText("Incoming call")
+            .setCategory(Notification.CATEGORY_CALL)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setColor(android.graphics.Color.rgb(18, 167, 101))
+            .setContentIntent(fullScreenPendingIntent)
+            .setFullScreenIntent(fullScreenPendingIntent, true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val person = Person.Builder().setName(displayName).setImportant(true).build()
+            builder.setStyle(Notification.CallStyle.forIncomingCall(person, declineIntent, answerIntent))
+        } else {
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Decline", declineIntent)
+            builder.addAction(android.R.drawable.sym_action_call, "Answer", answerIntent)
+        }
+        notificationManager.notify(INCOMING_NOTIFICATION_ID, builder.build())
     }
 
     private fun showCallUi(call: Call?) {
         if (call == null) return
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         val contactName = try { PhoneDataProvider(this).lookupContactName(number) } catch (_: Exception) { null }
-        val intent = Intent(this, CallControlActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            putExtra("number", number)
-            putExtra("contactName", contactName.orEmpty())
-            putExtra("state", call.state)
+        if (call.state == Call.STATE_RINGING) {
+            showIncomingCallNotification(call, number, contactName)
+        } else {
+            notificationManager.cancel(INCOMING_NOTIFICATION_ID)
         }
-        startActivity(intent)
+        try {
+            startActivity(callActivityIntent(call, number, contactName))
+        } catch (_: Exception) {
+            // Android may defer background activity launches; the full-screen call
+            // notification above remains the system-supported incoming-call surface.
+        }
     }
 
     private fun publish(call: Call?) {
@@ -85,12 +181,19 @@ class CallMindInCallService : InCallService() {
         )
     }
 
-    fun answerCurrentCall() {
-        active?.answer(VideoProfile.STATE_AUDIO_ONLY)
+    fun answerCurrentCall(): Boolean {
+        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
+        if (call == null || call.state != Call.STATE_RINGING) return false
+        call.answer(VideoProfile.STATE_AUDIO_ONLY)
+        return true
     }
 
-    fun rejectCurrentCall() {
-        active?.reject(false, null)
+    fun rejectCurrentCall(): Boolean {
+        // Prefer the actual ringing call rather than a stale previously-active call.
+        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
+        if (call == null || call.state != Call.STATE_RINGING) return false
+        call.reject(false, null)
+        return true
     }
 
     fun endCurrentCall() {
