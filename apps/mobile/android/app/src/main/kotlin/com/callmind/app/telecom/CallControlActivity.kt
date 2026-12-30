@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
@@ -23,6 +24,7 @@ class CallControlActivity : Activity() {
     private var state = -1
     private var incomingActionPending = false
     private var compactIncomingLayout = false
+    private var proximityWakeLock: PowerManager.WakeLock? = null
     private val green = Color.rgb(66, 211, 146)
     private val screenBackgroundColor = Color.rgb(10, 17, 16)
 
@@ -33,6 +35,53 @@ class CallControlActivity : Activity() {
         readIntent(intent)
         if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
         render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateProximityWakeLock()
+    }
+
+    override fun onPause() {
+        releaseProximityWakeLock()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        releaseProximityWakeLock()
+        super.onDestroy()
+    }
+
+    private fun updateProximityWakeLock() {
+        val shouldEnable = state == android.telecom.Call.STATE_ACTIVE &&
+            MainActivity.service?.shouldUseProximityNow == true
+        if (!shouldEnable) {
+            releaseProximityWakeLock()
+            return
+        }
+        if (proximityWakeLock?.isHeld == true) return
+        try {
+            val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+            proximityWakeLock = powerManager.newWakeLock(
+                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
+                "CallMind:Proximity"
+            ).apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (_: Exception) {
+            proximityWakeLock = null
+        }
+    }
+
+    private fun releaseProximityWakeLock() {
+        try {
+            proximityWakeLock?.takeIf { it.isHeld }?.release()
+        } catch (_: RuntimeException) {
+            // The system may already have released the proximity lock.
+        } finally {
+            proximityWakeLock = null
+        }
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
@@ -277,6 +326,8 @@ class CallControlActivity : Activity() {
         val isMuted = service?.isMutedNow == true
         val isSpeaker = service?.isSpeakerEnabledNow == true
         val speakerSupported = service?.isSpeakerRouteSupportedNow == true
+        val bluetoothSupported = service?.isBluetoothRouteSupportedNow == true
+        val bluetoothEnabled = service?.isBluetoothEnabledNow == true
         window.statusBarColor = Color.rgb(9, 17, 15)
         window.navigationBarColor = Color.rgb(9, 17, 15)
 
@@ -369,7 +420,10 @@ class CallControlActivity : Activity() {
             renderActiveCall()
         }, primary = isHeld), weightedParams())
         secondRow.addView(button("Record", {}, enabled = false), weightedParams())
-        secondRow.addView(button("Noise control", {}, enabled = false), weightedParams())
+        secondRow.addView(button(if (bluetoothEnabled) "Bluetooth on" else "Bluetooth", {
+            MainActivity.service?.toggleBluetooth()
+            renderActiveCall()
+        }, primary = bluetoothEnabled, enabled = bluetoothSupported), weightedParams())
         controls.addView(secondRow)
         root.addView(controls, LinearLayout.LayoutParams(-1, -2))
 
@@ -399,6 +453,7 @@ class CallControlActivity : Activity() {
         }
         root.addView(capabilityNote, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        updateProximityWakeLock()
     }
 
     private fun params(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {

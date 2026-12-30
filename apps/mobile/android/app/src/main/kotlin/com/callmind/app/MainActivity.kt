@@ -306,8 +306,8 @@ class MainActivity : FlutterActivity() {
                     } catch (e: SecurityException) { result.error("CALL_PERMISSION", "Call permission is required.", null) }
                     catch (e: Exception) { result.error("CALL_FAILED", e.message, null) }
                 }
-                "answerCall" -> { service?.answerCurrentCall(); result.success(service != null) }
-                "rejectCall" -> { service?.rejectCurrentCall(); result.success(service != null) }
+                "answerCall" -> { result.success(service?.answerCurrentCall() == true) }
+                "rejectCall" -> { result.success(service?.rejectCurrentCall() == true) }
                 "endCall" -> { service?.endCurrentCall(); result.success(service != null) }
                 "toggleHold" -> { service?.toggleHold(); result.success(service != null) }
                 "toggleSpeaker" -> { service?.toggleSpeaker(); result.success(service != null) }
