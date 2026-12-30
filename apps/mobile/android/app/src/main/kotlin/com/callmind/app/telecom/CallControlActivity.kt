@@ -377,7 +377,7 @@ class CallControlActivity : Activity() {
             }
             isClickable = true
             isFocusable = true
-            setOnClickListener(action)
+            setOnClickListener { action() }
         }
 
     private fun showDtmfPad() {
