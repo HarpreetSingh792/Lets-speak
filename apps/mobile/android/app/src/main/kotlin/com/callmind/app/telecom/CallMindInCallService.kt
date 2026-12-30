@@ -69,8 +69,7 @@ class CallMindInCallService : InCallService() {
     override fun onAvailableCallEndpointsChanged(callEndpoints: MutableList<CallEndpoint>) {
         super.onAvailableCallEndpointsChanged(callEndpoints)
         availableEndpoints = callEndpoints.toList()
-        currentEndpoint = callEndpoints.firstOrNull { it.isDefault }
-            ?: currentEndpoint?.takeIf { current -> callEndpoints.any { it.identifier == current.identifier } }
+        currentEndpoint = currentEndpoint?.takeIf { current -> callEndpoints.any { it.identifier == current.identifier } }
         publish(active)
         updateProximityWakeLock(active)
     }
