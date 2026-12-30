@@ -460,23 +460,40 @@ class CallControlActivity : Activity() {
         }
 
     private fun showDtmfPad() {
+        val dialog = Dialog(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 25, 23))
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.argb(90, 66, 211, 146))
+            }
         }
+        val heading = TextView(this).apply {
+            text = "Keypad"
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        panel.addView(heading, LinearLayout.LayoutParams(-1, -2))
         val entered = StringBuilder()
         val display = TextView(this).apply {
-            text = ""
-            textSize = 22f
-            gravity = Gravity.CENTER
+            textSize = 20f
             setTextColor(Color.WHITE)
-            setPadding(0, dp(4), 0, dp(14))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
         }
-        panel.setBackgroundColor(Color.rgb(10, 17, 16))
-        panel.addView(display, LinearLayout.LayoutParams(-1, dp(44)))
+        panel.addView(display, LinearLayout.LayoutParams(-1, dp(30)))
         val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
         for (row in 0 until 4) {
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
             for (column in 0 until 3) {
                 val digit = digits[row * 3 + column]
                 val letters = when (digit) {
@@ -495,10 +512,12 @@ class CallControlActivity : Activity() {
                     entered.append(digit)
                     display.text = entered.toString()
                     MainActivity.service?.playDtmf(digit.first())
-                    Handler(Looper.getMainLooper()).postDelayed({ MainActivity.service?.stopDtmf() }, 180)
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        { MainActivity.service?.stopDtmf() }, 180
+                    )
                 }
-                line.addView(key, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
-                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                line.addView(key, LinearLayout.LayoutParams(dp(68), dp(64)).apply {
+                    setMargins(dp(10), dp(4), dp(10), dp(4))
                 })
             }
             panel.addView(line)
@@ -508,11 +527,23 @@ class CallControlActivity : Activity() {
                 entered.deleteCharAt(entered.length - 1)
                 display.text = entered.toString()
             }
-        }), params())
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Keypad")
-            .setView(panel)
-            .setPositiveButton("Done", null)
-            .show()
+        }), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        val done = TextView(this).apply {
+            text = "Done"
+            textSize = 16f
+            setTextColor(green)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+            setOnClickListener { dialog.dismiss() }
+        }
+        panel.addView(done, LinearLayout.LayoutParams(-1, dp(40)))
+        dialog.setContentView(panel)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setDimAmount(0.62f)
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
     }
 }
