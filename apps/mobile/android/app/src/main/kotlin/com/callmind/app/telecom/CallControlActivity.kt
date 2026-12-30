@@ -22,6 +22,7 @@ class CallControlActivity : Activity() {
     private var contactName = ""
     private var state = -1
     private var incomingActionPending = false
+    private var compactIncomingLayout = false
     private val green = Color.rgb(66, 211, 146)
     private val screenBackgroundColor = Color.rgb(10, 17, 16)
 
@@ -112,6 +113,9 @@ class CallControlActivity : Activity() {
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
 
+        val screenHeightDp = (resources.displayMetrics.heightPixels / resources.displayMetrics.density).toInt()
+        compactIncomingLayout = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE || screenHeightDp < 700
+
         // Use weighted native layouts so the caller block stays at the top
         // and the answer/decline controls remain 35dp above the bottom on
         // short, tall, and landscape-sized windows.
@@ -135,9 +139,9 @@ class CallControlActivity : Activity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
-        callerSection.addView(topLabel, LinearLayout.LayoutParams(-1, dp(42)))
+        callerSection.addView(topLabel, LinearLayout.LayoutParams(-1, dp(if (compactIncomingLayout) 38 else 42)))
 
-        callerSection.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(32)))
+        callerSection.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(if (compactIncomingLayout) 16 else 32)))
 
         val identity = contactName.ifBlank { number }.ifBlank { "Unknown caller" }
         val avatar = TextView(this).apply {
@@ -151,16 +155,17 @@ class CallControlActivity : Activity() {
                 setStroke(dp(1), Color.argb(45, 255, 255, 255))
             }
         }
-        callerSection.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
+        val avatarSize = if (compactIncomingLayout) 88 else 112
+        callerSection.addView(avatar, LinearLayout.LayoutParams(dp(avatarSize), dp(avatarSize)))
 
         val title = TextView(this).apply {
             text = identity
-            textSize = 34f
+            textSize = if (compactIncomingLayout) 29f else 34f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             maxLines = 2
-            setPadding(0, dp(14), 0, dp(5))
+            setPadding(0, dp(if (compactIncomingLayout) 8 else 14), 0, dp(5))
         }
         callerSection.addView(title, LinearLayout.LayoutParams(-1, -2))
 
@@ -249,13 +254,14 @@ class CallControlActivity : Activity() {
             setPadding(dp(22), dp(22), dp(22), dp(22))
             contentDescription = label
         }
-        addView(icon, LinearLayout.LayoutParams(dp(74), dp(74)))
+        val iconSize = if (compactIncomingLayout) 64 else 74
+        addView(icon, LinearLayout.LayoutParams(dp(iconSize), dp(iconSize)))
         val caption = TextView(this@CallControlActivity).apply {
             text = label
             textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, 0)
+            setPadding(0, dp(if (compactIncomingLayout) 8 else 12), 0, 0)
         }
         addView(caption, LinearLayout.LayoutParams(-1, -2))
     }
