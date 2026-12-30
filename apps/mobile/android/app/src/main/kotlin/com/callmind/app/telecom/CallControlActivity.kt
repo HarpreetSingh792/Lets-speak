@@ -1,14 +1,17 @@
 package com.callmind.app.telecom
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.app.Dialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Button
@@ -24,7 +27,6 @@ class CallControlActivity : Activity() {
     private var state = -1
     private var incomingActionPending = false
     private var compactIncomingLayout = false
-    private var proximityWakeLock: PowerManager.WakeLock? = null
     private val green = Color.rgb(66, 211, 146)
     private val screenBackgroundColor = Color.rgb(10, 17, 16)
 
@@ -33,55 +35,28 @@ class CallControlActivity : Activity() {
         actionBar?.hide()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         readIntent(intent)
-        if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
+        if (state == android.telecom.Call.STATE_DISCONNECTED || state == android.telecom.Call.STATE_DISCONNECTING) { finish(); return }
         render()
     }
 
-    override fun onResume() {
-        super.onResume()
-        updateProximityWakeLock()
+    private val callEndedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { finish() }
     }
 
-    override fun onPause() {
-        releaseProximityWakeLock()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        releaseProximityWakeLock()
-        super.onDestroy()
-    }
-
-    private fun updateProximityWakeLock() {
-        val shouldEnable = state == android.telecom.Call.STATE_ACTIVE &&
-            MainActivity.service?.shouldUseProximityNow == true
-        if (!shouldEnable) {
-            releaseProximityWakeLock()
-            return
-        }
-        if (proximityWakeLock?.isHeld == true) return
-        try {
-            val powerManager = getSystemService(POWER_SERVICE) as PowerManager
-            proximityWakeLock = powerManager.newWakeLock(
-                PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK,
-                "CallMind:Proximity"
-            ).apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        } catch (_: Exception) {
-            proximityWakeLock = null
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(CallMindInCallService.ACTION_CALL_ENDED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(callEndedReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(callEndedReceiver, filter)
         }
     }
 
-    private fun releaseProximityWakeLock() {
-        try {
-            proximityWakeLock?.takeIf { it.isHeld }?.release()
-        } catch (_: RuntimeException) {
-            // The system may already have released the proximity lock.
-        } finally {
-            proximityWakeLock = null
-        }
+    override fun onStop() {
+        try { unregisterReceiver(callEndedReceiver) } catch (_: IllegalArgumentException) { }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
@@ -144,9 +119,13 @@ class CallControlActivity : Activity() {
     }
 
     private fun render() {
-        if (state == android.telecom.Call.STATE_RINGING ||
+        if (state == android.telecom.Call.STATE_DISCONNECTED ||
             state == android.telecom.Call.STATE_DISCONNECTING
         ) {
+            finish()
+            return
+        }
+        if (state == android.telecom.Call.STATE_RINGING) {
             renderIncomingCall()
             return
         }
@@ -453,7 +432,6 @@ class CallControlActivity : Activity() {
         }
         root.addView(capabilityNote, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
-        updateProximityWakeLock()
     }
 
     private fun params(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
