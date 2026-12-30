@@ -63,6 +63,7 @@ class CallMindInCallService : InCallService() {
         currentEndpoint = callEndpoint
         speakerEnabled = callEndpoint.endpointType == CallEndpoint.TYPE_SPEAKER
         publish(active)
+        updateProximityWakeLock(active)
         showCallUi(active)
     }
 
