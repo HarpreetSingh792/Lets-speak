@@ -82,7 +82,15 @@ class CallControlActivity : Activity() {
             if (enabled && !primary) setStroke(dp(1), Color.argb(90, 66, 211, 146))
         }
         isSoundEffectsEnabled = false
-        setOnClickListener { if (enabled) action() }
+        setOnClickListener {
+            if (enabled) {
+                animate().cancel()
+                scaleX = 0.96f
+                scaleY = 0.96f
+                animate().scaleX(1f).scaleY(1f).setDuration(150).start()
+                action()
+            }
+        }
     }
 
     private fun render() {
@@ -120,7 +128,7 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(topLabel, LinearLayout.LayoutParams(-1, dp(48)))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(112)))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(44)))
 
         val identity = contactName.ifBlank { number }.ifBlank { "Unknown caller" }
         val avatar = TextView(this).apply {
@@ -154,7 +162,7 @@ class CallControlActivity : Activity() {
             gravity = Gravity.CENTER
         }
         root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(88)))
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(132)))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -186,6 +194,13 @@ class CallControlActivity : Activity() {
         )
         root.addView(actions, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+        actions.alpha = 0f
+        actions.translationY = dp(28).toFloat()
+        actions.animate()
+            .alpha(1f)
+            .translationY(0f)
+            .setDuration(320)
+            .start()
     }
 
     private fun incomingAction(
