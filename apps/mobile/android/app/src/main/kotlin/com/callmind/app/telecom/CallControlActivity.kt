@@ -104,22 +104,30 @@ class CallControlActivity : Activity() {
     }
 
     private fun renderIncomingCall() {
-        window.statusBarColor = Color.rgb(35, 18, 29)
-        window.navigationBarColor = Color.rgb(35, 18, 29)
+        window.statusBarColor = Color.rgb(20, 15, 21)
+        window.navigationBarColor = Color.rgb(20, 15, 21)
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
                 WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         )
 
+        // Use weighted native layouts so the caller block stays at the top
+        // and the answer/decline controls remain 35dp above the bottom on
+        // short, tall, and landscape-sized windows.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(28), dp(18), dp(28), dp(76))
+            setPadding(dp(28), dp(18), dp(28), dp(35))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(30, 18, 29), Color.rgb(13, 20, 19), Color.rgb(26, 24, 31))
             )
+        }
+
+        val callerSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
         }
         val topLabel = TextView(this).apply {
             text = if (incomingActionPending) "Please wait…" else "Incoming call"
@@ -127,8 +135,9 @@ class CallControlActivity : Activity() {
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
         }
-        root.addView(topLabel, LinearLayout.LayoutParams(-1, dp(48)))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(44)))
+        callerSection.addView(topLabel, LinearLayout.LayoutParams(-1, dp(42)))
+
+        callerSection.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(32)))
 
         val identity = contactName.ifBlank { number }.ifBlank { "Unknown caller" }
         val avatar = TextView(this).apply {
@@ -142,7 +151,7 @@ class CallControlActivity : Activity() {
                 setStroke(dp(1), Color.argb(45, 255, 255, 255))
             }
         }
-        root.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
+        callerSection.addView(avatar, LinearLayout.LayoutParams(dp(112), dp(112)))
 
         val title = TextView(this).apply {
             text = identity
@@ -153,7 +162,7 @@ class CallControlActivity : Activity() {
             maxLines = 2
             setPadding(0, dp(14), 0, dp(5))
         }
-        root.addView(title, LinearLayout.LayoutParams(-1, -2))
+        callerSection.addView(title, LinearLayout.LayoutParams(-1, -2))
 
         val numberLabel = TextView(this).apply {
             text = if (contactName.isNotBlank() && number.isNotBlank()) number else "SIM call"
@@ -161,8 +170,11 @@ class CallControlActivity : Activity() {
             setTextColor(Color.rgb(205, 199, 205))
             gravity = Gravity.CENTER
         }
-        root.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
-        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, dp(132)))
+        callerSection.addView(numberLabel, LinearLayout.LayoutParams(-1, -2))
+        root.addView(callerSection, LinearLayout.LayoutParams(-1, -2))
+
+        // This flexible region absorbs remaining height on every screen size.
+        root.addView(android.view.View(this), LinearLayout.LayoutParams(1, 0, 1f))
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -193,14 +205,14 @@ class CallControlActivity : Activity() {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
         root.addView(actions, LinearLayout.LayoutParams(-1, -2))
+
         setContentView(root)
+        callerSection.alpha = 0f
+        callerSection.translationY = -dp(12).toFloat()
+        callerSection.animate().alpha(1f).translationY(0f).setDuration(260).start()
         actions.alpha = 0f
-        actions.translationY = dp(28).toFloat()
-        actions.animate()
-            .alpha(1f)
-            .translationY(0f)
-            .setDuration(320)
-            .start()
+        actions.translationY = dp(18).toFloat()
+        actions.animate().alpha(1f).translationY(0f).setDuration(320).start()
     }
 
     private fun incomingAction(
