@@ -406,7 +406,7 @@ class CallMindInCallService : InCallService() {
         if (Build.VERSION.SDK_INT >= 34) {
             return availableEndpoints.map { endpoint ->
                 mapOf(
-                    "id" to endpoint.identifier,
+                    "id" to endpoint.identifier.toString(),
                     "label" to endpoint.endpointName.toString(),
                     "type" to endpointTypeName(endpoint.endpointType),
                 )
@@ -425,7 +425,7 @@ class CallMindInCallService : InCallService() {
     }
 
     fun currentAudioRouteId(): String? = if (Build.VERSION.SDK_INT >= 34) {
-        currentEndpoint?.identifier
+        currentEndpoint?.identifier?.toString()
     } else {
         callAudioState?.route?.let { "legacy:" + it }
     }
@@ -449,7 +449,7 @@ class CallMindInCallService : InCallService() {
 
     fun selectAudioRoute(id: String): Boolean {
         if (Build.VERSION.SDK_INT >= 34) {
-            val endpoint = availableEndpoints.firstOrNull { it.identifier == id } ?: return false
+            val endpoint = availableEndpoints.firstOrNull { it.identifier.toString() == id } ?: return false
             requestCallEndpointChange(
                 endpoint,
                 mainExecutor,
