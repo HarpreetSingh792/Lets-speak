@@ -11,13 +11,13 @@ if manifest.exists():
 
     # Keep this script safe to run repeatedly in every CI job.
     content = re.sub(
-        r'\s*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG|POST_NOTIFICATIONS|USE_FULL_SCREEN_INTENT)"\s*/>',
+        r'\s*<uses-permission android:name="android\.permission\.(?:RECORD_AUDIO|CALL_PHONE|READ_CONTACTS|READ_CALL_LOG|POST_NOTIFICATIONS|USE_FULL_SCREEN_INTENT|WAKE_LOCK)"\s*/>',
         "",
         content,
     )
     permissions = "".join(
         f'    <uses-permission android:name="android.permission.{permission}" />\n'
-        for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG", "POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT")
+        for permission in ("RECORD_AUDIO", "CALL_PHONE", "READ_CONTACTS", "READ_CALL_LOG", "POST_NOTIFICATIONS", "USE_FULL_SCREEN_INTENT", "WAKE_LOCK")
     )
     content = content.replace("<application", permissions + "    <application", 1)
 

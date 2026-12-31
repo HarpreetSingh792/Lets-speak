@@ -2,6 +2,11 @@ package com.callmind.app.telecom
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Dialog
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -9,6 +14,9 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
@@ -31,8 +39,28 @@ class CallControlActivity : Activity() {
         actionBar?.hide()
         window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         readIntent(intent)
-        if (state == android.telecom.Call.STATE_DISCONNECTED) { finish(); return }
+        if (state == android.telecom.Call.STATE_DISCONNECTED || state == android.telecom.Call.STATE_DISCONNECTING) { finish(); return }
         render()
+    }
+
+    private val callEndedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) { finish() }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val filter = IntentFilter(CallMindInCallService.ACTION_CALL_ENDED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(callEndedReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(callEndedReceiver, filter)
+        }
+    }
+
+    override fun onStop() {
+        try { unregisterReceiver(callEndedReceiver) } catch (_: IllegalArgumentException) { }
+        super.onStop()
     }
 
     override fun onNewIntent(intent: android.content.Intent?) {
@@ -95,9 +123,13 @@ class CallControlActivity : Activity() {
     }
 
     private fun render() {
-        if (state == android.telecom.Call.STATE_RINGING ||
+        if (state == android.telecom.Call.STATE_DISCONNECTED ||
             state == android.telecom.Call.STATE_DISCONNECTING
         ) {
+            finish()
+            return
+        }
+        if (state == android.telecom.Call.STATE_RINGING) {
             renderIncomingCall()
             return
         }
@@ -277,6 +309,7 @@ class CallControlActivity : Activity() {
         val isMuted = service?.isMutedNow == true
         val isSpeaker = service?.isSpeakerEnabledNow == true
         val speakerSupported = service?.isSpeakerRouteSupportedNow == true
+        val bluetoothEnabled = service?.isBluetoothEnabledNow == true
         window.statusBarColor = Color.rgb(9, 17, 15)
         window.navigationBarColor = Color.rgb(9, 17, 15)
 
@@ -369,7 +402,11 @@ class CallControlActivity : Activity() {
             renderActiveCall()
         }, primary = isHeld), weightedParams())
         secondRow.addView(button("Record", {}, enabled = false), weightedParams())
-        secondRow.addView(button("Noise control", {}, enabled = false), weightedParams())
+        val routeService = MainActivity.service
+        val routeAvailable = (routeService?.availableAudioRoutes()?.size ?: 0) > 1
+        secondRow.addView(button(routeService?.audioRouteLabel ?: "Audio", {
+            showAudioRouteChooser()
+        }, primary = bluetoothEnabled, enabled = routeAvailable), weightedParams())
         controls.addView(secondRow)
         root.addView(controls, LinearLayout.LayoutParams(-1, -2))
 
@@ -401,6 +438,30 @@ class CallControlActivity : Activity() {
         setContentView(root)
     }
 
+    private fun showAudioRouteChooser() {
+        val service = MainActivity.service ?: return
+        val routes = service.availableAudioRoutes()
+        if (routes.isEmpty()) {
+            Toast.makeText(this, "No alternate audio outputs are available.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val selected = service.currentAudioRouteId()
+        val labels = routes.map { it["label"].orEmpty() }.toTypedArray()
+        val selectedIndex = routes.indexOfFirst { it["id"] == selected }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Audio output")
+            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                val id = routes[which]["id"] ?: return@setSingleChoiceItems
+                if (!service.selectAudioRoute(id)) {
+                    Toast.makeText(this, "That audio output is no longer available.", Toast.LENGTH_SHORT).show()
+                }
+                dialog.dismiss()
+                renderActiveCall()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun params(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
         topMargin = dp(10)
     }
@@ -411,7 +472,10 @@ class CallControlActivity : Activity() {
 
     private fun dtmfKey(digit: String, letters: String, action: () -> Unit): TextView =
         TextView(this).apply {
-            text = if (letters.isBlank()) digit else "$digit\n$letters"
+            text = if (letters.isBlank()) digit else SpannableString("$digit\n$letters").apply {
+                setSpan(RelativeSizeSpan(0.68f), digit.length + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            contentDescription = if (letters.isBlank()) digit else "$digit, $letters"
             textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
@@ -427,23 +491,40 @@ class CallControlActivity : Activity() {
         }
 
     private fun showDtmfPad() {
+        val dialog = Dialog(this)
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(12), dp(18), dp(12))
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 25, 23))
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), Color.argb(90, 66, 211, 146))
+            }
         }
+        val heading = TextView(this).apply {
+            text = "Keypad"
+            textSize = 20f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(8))
+        }
+        panel.addView(heading, LinearLayout.LayoutParams(-1, -2))
         val entered = StringBuilder()
         val display = TextView(this).apply {
-            text = ""
-            textSize = 22f
-            gravity = Gravity.CENTER
+            textSize = 20f
             setTextColor(Color.WHITE)
-            setPadding(0, dp(4), 0, dp(14))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(6))
         }
-        panel.setBackgroundColor(Color.rgb(10, 17, 16))
-        panel.addView(display, LinearLayout.LayoutParams(-1, dp(44)))
+        panel.addView(display, LinearLayout.LayoutParams(-1, dp(30)))
         val digits = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
         for (row in 0 until 4) {
-            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
             for (column in 0 until 3) {
                 val digit = digits[row * 3 + column]
                 val letters = when (digit) {
@@ -462,10 +543,12 @@ class CallControlActivity : Activity() {
                     entered.append(digit)
                     display.text = entered.toString()
                     MainActivity.service?.playDtmf(digit.first())
-                    Handler(Looper.getMainLooper()).postDelayed({ MainActivity.service?.stopDtmf() }, 180)
+                    Handler(Looper.getMainLooper()).postDelayed(
+                        { MainActivity.service?.stopDtmf() }, 180
+                    )
                 }
-                line.addView(key, LinearLayout.LayoutParams(0, dp(62), 1f).apply {
-                    setMargins(dp(6), dp(6), dp(6), dp(6))
+                line.addView(key, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+                    setMargins(dp(5), dp(4), dp(5), dp(4))
                 })
             }
             panel.addView(line)
@@ -475,11 +558,28 @@ class CallControlActivity : Activity() {
                 entered.deleteCharAt(entered.length - 1)
                 display.text = entered.toString()
             }
-        }), params())
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-            .setTitle("Keypad")
-            .setView(panel)
-            .setPositiveButton("Done", null)
-            .show()
+        }), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        val done = TextView(this).apply {
+            text = "Done"
+            textSize = 16f
+            setTextColor(green)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
+            setOnClickListener { dialog.dismiss() }
+        }
+        panel.addView(done, LinearLayout.LayoutParams(-1, dp(40)))
+        dialog.setContentView(panel)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setDimAmount(0.62f)
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+        panel.alpha = 0f
+        panel.scaleX = 0.94f
+        panel.scaleY = 0.94f
+        panel.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            .setDuration(220).start()
     }
 }
