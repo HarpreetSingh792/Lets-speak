@@ -135,3 +135,41 @@ CallGuard is Apache-2.0. If its code is copied, retain the licence, copyright no
 - CallMind PR #13: https://github.com/HarpreetSingh792/Lets-speak/pull/13
 - CallMind PR #14: https://github.com/HarpreetSingh792/Lets-speak/pull/14
 - CallMind PR #15: https://github.com/HarpreetSingh792/Lets-speak/pull/15
+
+
+## File-level findings from the first implementation comparison
+
+### Call lifecycle
+
+CallMind's current `CallMindInCallService` keeps a single `active: Call?`, registers one callback, publishes a small state map to Flutter, and opens `CallControlActivity`. It performs a direct contact lookup for the call screen. This is a useful prototype but is much smaller than the call model needed for call waiting, conferences, multiple simultaneous Telecom calls, late callbacks, and robust ended-call cleanup.
+
+One Dialer's `CallManager` is a stronger model:
+- Maintains a stable ID for each Telecom `Call` and a single source of truth for current calls.
+- Tracks each call's last state, parent/conference relationship, and disconnect lifecycle.
+- Handles stale disconnected calls that remain in Telecom's list and prevents an old call from being mistaken for a new ringing call.
+- Publishes a structured snapshot of calls and audio state to Flutter.
+- Keeps call notifications, proximity handling, call log updates, and the Flutter call screen synchronized from the service.
+
+This is the highest-value phone-engine component to evaluate for adoption. PR #14/#15 should be compared against it rather than automatically discarded: CallMind's PRs may contain targeted fixes for the specific S22 Ultra/Android 16 bugs already observed.
+
+### Carrier and contact identity
+
+One Dialer already has a native `NetworkNames` implementation. It reads `Call.Details.callerDisplayName`, validates caller presentation, persists carrier-provided names locally, and combines them with Android's contact display name. Its current display helper gives saved contacts precedence over the carrier CNAP name.
+
+CallGuard goes further with an explicit identity-source chain and source/confidence metadata. Its documented policy puts CNAP first, then local contacts, then optional contact sources and learned names. This policy difference must be resolved deliberately. Proposed CallMind behavior:
+- If a number is saved, show the user's saved contact name as the primary label.
+- If it is not saved and Telecom provides an allowed CNAP name, show that carrier-provided name with a **Carrier** source label.
+- Otherwise use enabled local learned names and bundled local business data, each with its own source label.
+- Never treat an absent, restricted, or withheld CNAP value as an identity.
+
+This preserves the user's own contact naming while still surfacing carrier identity for unknown callers. The resolution result should include `displayName`, `source`, and `confidence`, and should be unit-tested.
+
+### WhatsApp bridge
+
+CallGuard's App Bridge is intentionally separate from Telecom. It listens to notifications for supported WhatsApp packages, verifies the installed package signing certificate, parses call notifications off the main thread, deduplicates repeated notification updates, and displays a caller card only when the notification contains a supported number and call signal.
+
+This is a useful isolated Kotlin module. Its documented limits are important: no notification means no card; saved WhatsApp contacts may expose no number; group calls and changed notification formats may not parse; it cannot answer, decline, or capture WhatsApp call audio. Overlay permission can be refused, so a notification fallback is required.
+
+### Integration decision
+
+The source comparison supports a **One Dialer-derived Android phone core plus CallGuard-derived identity/screening/bridge modules**. It does not support merging both apps' complete UI or service layers. One Dialer's native Telecom service and CallGuard's default-dialer service must never coexist in the same installed CallMind application. The CallGuard modules to adapt are bounded domain components, not its competing `InCallService`, default dialer UI, SMS app, or navigation shell.
