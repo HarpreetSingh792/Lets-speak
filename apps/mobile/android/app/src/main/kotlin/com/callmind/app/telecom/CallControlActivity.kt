@@ -1,6 +1,7 @@
 package com.callmind.app.telecom
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.Dialog
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -308,7 +309,6 @@ class CallControlActivity : Activity() {
         val isMuted = service?.isMutedNow == true
         val isSpeaker = service?.isSpeakerEnabledNow == true
         val speakerSupported = service?.isSpeakerRouteSupportedNow == true
-        val bluetoothSupported = service?.isBluetoothRouteSupportedNow == true
         val bluetoothEnabled = service?.isBluetoothEnabledNow == true
         window.statusBarColor = Color.rgb(9, 17, 15)
         window.navigationBarColor = Color.rgb(9, 17, 15)
@@ -402,10 +402,11 @@ class CallControlActivity : Activity() {
             renderActiveCall()
         }, primary = isHeld), weightedParams())
         secondRow.addView(button("Record", {}, enabled = false), weightedParams())
-        secondRow.addView(button(if (bluetoothEnabled) "Bluetooth on" else "Bluetooth", {
-            MainActivity.service?.toggleBluetooth()
-            renderActiveCall()
-        }, primary = bluetoothEnabled, enabled = bluetoothSupported), weightedParams())
+        val routeService = MainActivity.service
+        val routeAvailable = (routeService?.availableAudioRoutes()?.size ?: 0) > 1
+        secondRow.addView(button(routeService?.audioRouteLabel ?: "Audio", {
+            showAudioRouteChooser()
+        }, primary = bluetoothEnabled, enabled = routeAvailable), weightedParams())
         controls.addView(secondRow)
         root.addView(controls, LinearLayout.LayoutParams(-1, -2))
 
@@ -435,6 +436,30 @@ class CallControlActivity : Activity() {
         }
         root.addView(capabilityNote, LinearLayout.LayoutParams(-1, -2))
         setContentView(root)
+    }
+
+    private fun showAudioRouteChooser() {
+        val service = MainActivity.service ?: return
+        val routes = service.availableAudioRoutes()
+        if (routes.isEmpty()) {
+            Toast.makeText(this, "No alternate audio outputs are available.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val selected = service.currentAudioRouteId()
+        val labels = routes.map { it["label"].orEmpty() }.toTypedArray()
+        val selectedIndex = routes.indexOfFirst { it["id"] == selected }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Audio output")
+            .setSingleChoiceItems(labels, selectedIndex) { dialog, which ->
+                val id = routes[which]["id"] ?: return@setSingleChoiceItems
+                if (!service.selectAudioRoute(id)) {
+                    Toast.makeText(this, "That audio output is no longer available.", Toast.LENGTH_SHORT).show()
+                }
+                dialog.dismiss()
+                renderActiveCall()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
     }
 
     private fun params(): LinearLayout.LayoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply {
@@ -522,8 +547,8 @@ class CallControlActivity : Activity() {
                         { MainActivity.service?.stopDtmf() }, 180
                     )
                 }
-                line.addView(key, LinearLayout.LayoutParams(dp(68), dp(64)).apply {
-                    setMargins(dp(10), dp(4), dp(10), dp(4))
+                line.addView(key, LinearLayout.LayoutParams(0, dp(68), 1f).apply {
+                    setMargins(dp(5), dp(4), dp(5), dp(4))
                 })
             }
             panel.addView(line)
@@ -551,5 +576,10 @@ class CallControlActivity : Activity() {
             (resources.displayMetrics.widthPixels * 0.88f).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT
         )
+        panel.alpha = 0f
+        panel.scaleX = 0.94f
+        panel.scaleY = 0.94f
+        panel.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            .setDuration(220).start()
     }
 }

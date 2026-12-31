@@ -20,7 +20,9 @@ import com.callmind.app.MainActivity
 import com.callmind.app.PhoneDataProvider
 
 class CallMindInCallService : InCallService() {
+    private val sessions = CallSessionLedger()
     private var active: Call? = null
+    private var pocketGuard = false
     private var muted = false
     private var speakerEnabled = false
     private var currentEndpoint: CallEndpoint? = null
@@ -41,14 +43,27 @@ class CallMindInCallService : InCallService() {
 
     private val callback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
-            if (call === active) {
-                publish(call)
-                updateProximityWakeLock(call)
+            if (!sessions.contains(call)) return
+            active = sessions.primaryCall(active)
+            publish(active)
+            updateProximityWakeLock(active)
+            if (call === active && state != Call.STATE_DISCONNECTED &&
+                state != Call.STATE_DISCONNECTING
+            ) {
+                showCallUi(call)
+            } else if (active == null) {
+                notificationManager.cancel(INCOMING_NOTIFICATION_ID)
+                sendCallEnded()
             }
-            showCallUi(call)
         }
+
         override fun onDetailsChanged(call: Call, details: Call.Details) {
-            if (call === active) publish(call)
+            if (!sessions.contains(call)) return
+            active = sessions.primaryCall(active)
+            publish(active)
+            if (call === active && call.state != Call.STATE_DISCONNECTED &&
+                call.state != Call.STATE_DISCONNECTING
+            ) showCallUi(call)
         }
     }
 
@@ -86,20 +101,26 @@ class CallMindInCallService : InCallService() {
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
-        active = call
+        if (sessions.isEmpty) {
+            pocketGuard = !(getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        }
+        sessions.add(call)
         call.registerCallback(callback)
-        publish(call)
-        updateProximityWakeLock(call)
-        showCallUi(call)
+        active = sessions.primaryCall(active)
+        publish(active)
+        updateProximityWakeLock(active)
+        if (active === call) showCallUi(call)
     }
 
     override fun onCallRemoved(call: Call) {
         call.unregisterCallback(callback)
-        if (active === call) active = calls.lastOrNull { it.state != Call.STATE_DISCONNECTED && it.state != Call.STATE_DISCONNECTING }
-        notificationManager.cancel(INCOMING_NOTIFICATION_ID)
+        sessions.remove(call)
+        active = sessions.primaryCall(active)
+        if (sessions.ringingCall() == null) notificationManager.cancel(INCOMING_NOTIFICATION_ID)
         publish(active)
         updateProximityWakeLock(active)
         if (active != null) showCallUi(active) else sendCallEnded()
+        if (sessions.isEmpty) pocketGuard = false
         super.onCallRemoved(call)
     }
 
@@ -180,15 +201,21 @@ class CallMindInCallService : InCallService() {
     }
 
     private fun showCallUi(call: Call?) {
-        if (call == null) { sendCallEnded(); return }
+        if (call == null) {
+            notificationManager.cancel(INCOMING_NOTIFICATION_ID)
+            sendCallEnded()
+            return
+        }
+        // A callback from a held/ended secondary call must never replace the selected call screen.
+        if (call !== active) return
         if (call.state == Call.STATE_DISCONNECTED || call.state == Call.STATE_DISCONNECTING) {
             notificationManager.cancel(INCOMING_NOTIFICATION_ID)
-            if (active == null || active === call) sendCallEnded()
+            if (sessions.primaryCall(call) == null) sendCallEnded()
             return
         }
         val number = call.details.handle?.schemeSpecificPart.orEmpty()
         val contactName = try { PhoneDataProvider(this).lookupContactName(number) } catch (_: Exception) { null }
-        if (call.state == Call.STATE_RINGING) {
+        if (call.state == Call.STATE_RINGING || call.state == Call.STATE_SIMULATED_RINGING) {
             showIncomingCallNotification(call, number, contactName)
         } else {
             notificationManager.cancel(INCOMING_NOTIFICATION_ID)
@@ -203,22 +230,51 @@ class CallMindInCallService : InCallService() {
 
     private fun publish(call: Call?) {
         val state = when (call?.state) {
-            Call.STATE_RINGING -> "ringing"
+            Call.STATE_RINGING, Call.STATE_SIMULATED_RINGING -> "ringing"
             Call.STATE_DIALING, Call.STATE_CONNECTING -> "dialing"
             Call.STATE_ACTIVE -> "active"
             Call.STATE_HOLDING -> "holding"
+            Call.STATE_DISCONNECTING -> "disconnecting"
             Call.STATE_DISCONNECTED -> "disconnected"
             else -> "idle"
+        }
+        val callRows = sessions.all().map { (id, item) ->
+            mapOf(
+                "id" to id,
+                "state" to callStateName(item.state),
+                "number" to item.details.handle?.schemeSpecificPart.orEmpty(),
+                "isIncoming" to (item.details.callDirection == Call.Details.DIRECTION_INCOMING),
+                "connectTimeMillis" to item.details.connectTimeMillis,
+                "canHold" to item.details.can(Call.Details.CAPABILITY_HOLD),
+                "isConference" to item.details.hasProperty(Call.Details.PROPERTY_CONFERENCE),
+            )
         }
         MainActivity.events?.success(
             mapOf(
                 "state" to state,
+                "callId" to call?.let(sessions::idOf),
+                "calls" to callRows,
                 "number" to call?.details?.handle?.schemeSpecificPart.orEmpty(),
-                "isIncoming" to (call?.state == Call.STATE_RINGING),
+                "isIncoming" to (call?.state == Call.STATE_RINGING ||
+                    call?.state == Call.STATE_SIMULATED_RINGING),
                 "isMuted" to muted,
-                "speakerEnabled" to speakerEnabled
+                "speakerEnabled" to speakerEnabled,
+                "audioRoute" to currentAudioRouteId(),
+                "audioRoutes" to availableAudioRoutes(),
             )
         )
+    }
+
+    private fun callStateName(value: Int): String = when (value) {
+        Call.STATE_RINGING, Call.STATE_SIMULATED_RINGING -> "ringing"
+        Call.STATE_DIALING -> "dialing"
+        Call.STATE_CONNECTING -> "connecting"
+        Call.STATE_ACTIVE -> "active"
+        Call.STATE_HOLDING -> "holding"
+        Call.STATE_DISCONNECTING -> "disconnecting"
+        Call.STATE_DISCONNECTED -> "disconnected"
+        Call.STATE_SELECT_PHONE_ACCOUNT -> "selectPhoneAccount"
+        else -> "unknown"
     }
 
     private fun updateProximityWakeLock(call: Call?) {
@@ -227,7 +283,10 @@ class CallMindInCallService : InCallService() {
         } else {
             (callAudioState?.route ?: 0) == CallAudioState.ROUTE_EARPIECE
         }
-        if (call?.state != Call.STATE_ACTIVE || !earpieceSelected) {
+        val ringingPocketGuard = sessions.ringingCall() != null && pocketGuard
+        val liveEarpieceCall = call != null && earpieceSelected &&
+            call.state in setOf(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING)
+        if (!ringingPocketGuard && !liveEarpieceCall) {
             releaseProximityWakeLock()
             return
         }
@@ -247,16 +306,13 @@ class CallMindInCallService : InCallService() {
     }
 
     fun answerCurrentCall(): Boolean {
-        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
-        if (call == null || call.state != Call.STATE_RINGING) return false
+        val call = sessions.ringingCall() ?: return false
         call.answer(VideoProfile.STATE_AUDIO_ONLY)
         return true
     }
 
     fun rejectCurrentCall(): Boolean {
-        // Prefer the actual ringing call rather than a stale previously-active call.
-        val call = calls.firstOrNull { it.state == Call.STATE_RINGING } ?: active
-        if (call == null || call.state != Call.STATE_RINGING) return false
+        val call = sessions.ringingCall() ?: return false
         call.reject(false, null)
         return true
     }
@@ -345,6 +401,88 @@ class CallMindInCallService : InCallService() {
         return true
     }
 
+    /** Current and available Telecom audio outputs, including actual Bluetooth device names. */
+    fun availableAudioRoutes(): List<Map<String, String>> {
+        if (Build.VERSION.SDK_INT >= 34) {
+            return availableEndpoints.map { endpoint ->
+                mapOf(
+                    "id" to endpoint.identifier,
+                    "label" to endpoint.endpointName.toString(),
+                    "type" to endpointTypeName(endpoint.endpointType),
+                )
+            }
+        }
+        val state = callAudioState ?: return emptyList()
+        val legacy = listOf(
+            CallAudioState.ROUTE_EARPIECE to "Phone",
+            CallAudioState.ROUTE_SPEAKER to "Speaker",
+            CallAudioState.ROUTE_BLUETOOTH to "Bluetooth",
+            CallAudioState.ROUTE_WIRED_HEADSET to "Wired headset",
+        )
+        return legacy.filter { (mask, _) -> state.supportedRouteMask and mask != 0 }.map { (mask, label) ->
+            mapOf("id" to "legacy:" + mask, "label" to label, "type" to label.lowercase())
+        }
+    }
+
+    fun currentAudioRouteId(): String? = if (Build.VERSION.SDK_INT >= 34) {
+        currentEndpoint?.identifier
+    } else {
+        callAudioState?.route?.let { "legacy:" + it }
+    }
+
+    val audioRouteLabel: String
+        get() = if (Build.VERSION.SDK_INT >= 34) {
+            when (currentEndpoint?.endpointType) {
+                CallEndpoint.TYPE_SPEAKER -> "Speaker"
+                CallEndpoint.TYPE_BLUETOOTH -> "Bluetooth"
+                CallEndpoint.TYPE_WIRED_HEADSET -> "Headset"
+                else -> "Phone"
+            }
+        } else {
+            when (callAudioState?.route) {
+                CallAudioState.ROUTE_SPEAKER -> "Speaker"
+                CallAudioState.ROUTE_BLUETOOTH -> "Bluetooth"
+                CallAudioState.ROUTE_WIRED_HEADSET -> "Headset"
+                else -> "Phone"
+            }
+        }
+
+    fun selectAudioRoute(id: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val endpoint = availableEndpoints.firstOrNull { it.identifier == id } ?: return false
+            requestCallEndpointChange(
+                endpoint,
+                mainExecutor,
+                object : OutcomeReceiver<Void, CallEndpointException> {
+                    override fun onResult(result: Void?) {
+                        currentEndpoint = endpoint
+                        speakerEnabled = endpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+                        publish(active)
+                        updateProximityWakeLock(active)
+                    }
+                    override fun onError(error: CallEndpointException) {
+                        publish(active)
+                    }
+                }
+            )
+            return true
+        }
+        val mask = id.removePrefix("legacy:").toIntOrNull() ?: return false
+        val supported = callAudioState?.supportedRouteMask ?: 0
+        if (supported and mask == 0) return false
+        @Suppress("DEPRECATION")
+        setAudioRoute(mask)
+        return true
+    }
+
+    private fun endpointTypeName(type: Int): String = when (type) {
+        CallEndpoint.TYPE_EARPIECE -> "earpiece"
+        CallEndpoint.TYPE_SPEAKER -> "speaker"
+        CallEndpoint.TYPE_BLUETOOTH -> "bluetooth"
+        CallEndpoint.TYPE_WIRED_HEADSET -> "wiredHeadset"
+        else -> "other"
+    }
+
     fun toggleBluetooth(): Boolean {
         val target = if (isBluetoothEnabledNow) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_BLUETOOTH
         return requestAudioRoute(target)
@@ -378,7 +516,9 @@ class CallMindInCallService : InCallService() {
 
     override fun onDestroy() {
         releaseProximityWakeLock()
-        calls.forEach { it.unregisterCallback(callback) }
+        sessions.all().forEach { (_, call) -> call.unregisterCallback(callback) }
+        sessions.clear()
+        active = null
         if (MainActivity.service === this) MainActivity.service = null
         super.onDestroy()
     }
